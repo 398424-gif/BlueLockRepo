@@ -349,10 +349,10 @@ export const TierListMaker: React.FC<TierListMakerProps> = ({
     const nextRows = rows.map((r) => ({ ...r, playerIds: [] as string[] }));
     sorted.forEach((p) => {
       let idx = 0;
-      if (p.overall_rating >= 96) idx = 0;
-      else if (p.overall_rating >= 91) idx = Math.min(1, nextRows.length - 1);
-      else if (p.overall_rating >= 87) idx = Math.min(2, nextRows.length - 1);
-      else if (p.overall_rating >= 83) idx = Math.min(3, nextRows.length - 1);
+      if (p.overall_rating >= 92) idx = 0;
+      else if (p.overall_rating >= 88) idx = Math.min(1, nextRows.length - 1);
+      else if (p.overall_rating >= 84) idx = Math.min(2, nextRows.length - 1);
+      else if (p.overall_rating >= 79) idx = Math.min(3, nextRows.length - 1);
       else idx = Math.min(4, nextRows.length - 1);
       nextRows[idx].playerIds.push(p.id);
     });

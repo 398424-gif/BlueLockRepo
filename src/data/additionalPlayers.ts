@@ -1,4 +1,5 @@
 import { Player, PlayerPosition, RankTier, EyeType, PlayerStats } from '../types.ts';
+import { calculateOverallRating } from '../utils/rating.ts';
 
 interface CompactPlayerDef {
   id: string;
@@ -33,7 +34,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#eab308',
     quote: 'Don’t underestimate my sexy football! I’ll crush anyone who gets near the ball!',
     jersey: 22,
-    stats: { offense: 76, shoot: 71, dribble: 78, pass: 80, defense: 92, speed: 83, adaptability: 83 },
+    stats: { offense: 77, shoot: 72, dribble: 78, pass: 81, defense: 93, speed: 84, adaptability: 83 },
   },
   {
     id: 'gin-gagamaru',
@@ -42,14 +43,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'Bastard München',
     pos: 'GK',
     rank: 'S',
-    ovr: 90,
+    ovr: 83,
     eye: 'None',
     weapon: 'Beast Reflexes & Acrobatic Saves',
     desc: 'Wild mountain-born flexibility and split-second reaction speed turning impossible shots into routine stops.',
     color: '#94a3b8',
     quote: 'As long as my body reaches it before the ball crosses the line, it’s my save.',
     jersey: 1,
-    stats: { offense: 73, shoot: 71, dribble: 70, pass: 78, defense: 100, speed: 94, adaptability: 92 },
+    stats: { offense: 76, shoot: 74, dribble: 72, pass: 80, defense: 100, speed: 94, adaptability: 92 },
   },
   {
     id: 'gurimu-igarashi',
@@ -277,14 +278,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'World Five',
     pos: 'ST',
     rank: 'S+',
-    ovr: 100,
+    ovr: 97,
     eye: 'None',
     weapon: 'Royale Scissor Feint & Sharp Acceleration',
     desc: 'Real Madrid’s handsome ace who slices through teenage defenders with effortless upper-body feints.',
     color: '#a3e635',
     quote: 'You Japanese kids really are polite—opening the lane for me like that.',
     jersey: 10,
-    stats: { offense: 102, shoot: 100, dribble: 105, pass: 96, defense: 76, speed: 102, adaptability: 98 },
+    stats: { offense: 102, shoot: 100, dribble: 103, pass: 96, defense: 78, speed: 101, adaptability: 98 },
   },
   {
     id: 'adam-blake',
@@ -293,14 +294,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'World Five',
     pos: 'ST',
     rank: 'S+',
-    ovr: 99,
+    ovr: 94,
     eye: 'None',
     weapon: 'Premier League Physical Dominance',
     desc: 'Top scorer of England leveraging brute chest strength and lethal volley power.',
     color: '#ec4899',
     quote: 'You can’t stop a Premier League body with flimsy Japanese tackles.',
     jersey: 9,
-    stats: { offense: 103, shoot: 104, dribble: 94, pass: 89, defense: 82, speed: 98, adaptability: 96 },
+    stats: { offense: 103, shoot: 104, dribble: 88, pass: 88, defense: 83, speed: 97, adaptability: 96 },
   },
   {
     id: 'dada-silva',
@@ -308,15 +309,15 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     jp: 'ダダ・シウバ',
     team: 'World Five',
     pos: 'ST',
-    rank: 'S+',
-    ovr: 96,
+    rank: 'S',
+    ovr: 91,
     eye: 'None',
     weapon: 'Heavy Tank Header & Explosive Leap',
     desc: 'Towering Brazilian powerhouse crushing center-backs in mid-air.',
     color: '#f59e0b',
     quote: 'Too light! Bring a real defender if you want to challenge my airspace!',
     jersey: 11,
-    stats: { offense: 99, shoot: 98, dribble: 89, pass: 85, defense: 85, speed: 95, adaptability: 93 },
+    stats: { offense: 99, shoot: 98, dribble: 84, pass: 82, defense: 87, speed: 93, adaptability: 92 },
   },
   {
     id: 'pablo-cavasoz',
@@ -325,14 +326,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'World Five',
     pos: 'CAM',
     rank: 'S+',
-    ovr: 98,
+    ovr: 95,
     eye: 'Metavision',
     weapon: 'Freckled Free-Kick Maestro & Vision',
     desc: 'Argentine prodigy bending millimeter-perfect passes and dead-ball strikes.',
     color: '#38bdf8',
     quote: 'Watch closely—this is the gap between local prodigies and the world stage.',
     jersey: 7,
-    stats: { offense: 98, shoot: 97, dribble: 101, pass: 104, defense: 78, speed: 95, adaptability: 101 },
+    stats: { offense: 98, shoot: 97, dribble: 99, pass: 104, defense: 79, speed: 94, adaptability: 101 },
   },
   {
     id: 'nijiro-nanase',
@@ -704,7 +705,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#06b6d4',
     quote: 'I’ve grasped it—this omniscient vision is how I’ll devour the world!',
     jersey: 11,
-    stats: { offense: 99, shoot: 94, dribble: 80, pass: 94, defense: 84, speed: 85, adaptability: 107 },
+    stats: { offense: 100, shoot: 95, dribble: 80, pass: 95, defense: 85, speed: 86, adaptability: 107 },
   },
   {
     id: 'benedict-grim',
@@ -980,7 +981,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Football looks so simple once you see the rainbow path.',
     jersey: 11,
     spoiler: true,
-    stats: { offense: 98, shoot: 92, dribble: 97, pass: 95, defense: 77, speed: 101, adaptability: 99 },
+    stats: { offense: 98, shoot: 92, dribble: 97, pass: 95, defense: 78, speed: 101, adaptability: 99 },
   },
   {
     id: 'bunny-iglesias',
@@ -989,7 +990,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'FC Barcha',
     pos: 'ST',
     rank: 'S+',
-    ovr: 96,
+    ovr: 92,
     eye: 'Predator Eye',
     weapon: 'Sky-High Left Volley & New Gen XI Leap',
     desc: 'FC Barcha & Spain U-20’s towering 191cm superstar striking unstoppable aerial volleys.',
@@ -997,7 +998,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Up in the air, the sky belongs solely to me.',
     jersey: 19,
     spoiler: true,
-    stats: { offense: 100, shoot: 103, dribble: 91, pass: 85, defense: 80, speed: 95, adaptability: 97 },
+    stats: { offense: 100, shoot: 103, dribble: 90, pass: 85, defense: 80, speed: 95, adaptability: 97 },
   },
   {
     id: 'innocent-onazi',
@@ -1196,7 +1197,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'I’m not waiting for a miracle anymore—I’ll carve my own fire.',
     jersey: 11,
     spoiler: true,
-    stats: { offense: 96, shoot: 99, dribble: 89, pass: 83, defense: 72, speed: 86, adaptability: 89 },
+    stats: { offense: 96, shoot: 99, dribble: 86, pass: 84, defense: 73, speed: 83, adaptability: 89 },
   },
   {
     id: 'goodman-england',
@@ -1346,22 +1347,22 @@ function computePositionStats(
   switch (pos) {
     case 'GK':
       defaults = {
-        offense: base - 18,
-        shoot: base - 22,
-        dribble: base - 18,
-        pass: base - 6,
-        defense: base + 6,
-        speed: base - 6,
+        offense: base - 14,
+        shoot: base - 16,
+        dribble: base - 14,
+        pass: base - 4,
+        defense: base + 8,
+        speed: base - 4,
         adaptability: base + eyeBonus,
       };
       break;
     case 'CB':
       defaults = {
-        offense: base - 13,
-        shoot: base - 16,
-        dribble: base - 8,
-        pass: base - 2,
-        defense: base + 6,
+        offense: base - 10,
+        shoot: base - 12,
+        dribble: base - 7,
+        pass: base - 1,
+        defense: base + 8,
         speed: base - 2,
         adaptability: base + (eye !== 'None' ? 5 : 1),
       };
@@ -1370,32 +1371,32 @@ function computePositionStats(
     case 'LB':
       defaults = {
         offense: base - 4,
-        shoot: base - 11,
+        shoot: base - 9,
         dribble: base + 1,
         pass: base + 1,
-        defense: base + 2,
+        defense: base + 3,
         speed: base + 4,
         adaptability: base + eyeBonus,
       };
       break;
     case 'CDM':
       defaults = {
-        offense: base - 6,
-        shoot: base - 10,
+        offense: base - 5,
+        shoot: base - 9,
         dribble: base - 2,
         pass: base + 2,
-        defense: base + 5,
-        speed: base - 2,
+        defense: base + 6,
+        speed: base - 1,
         adaptability: base + (eye !== 'None' ? 5 : 2),
       };
       break;
     case 'CM':
       defaults = {
         offense: base - 2,
-        shoot: base - 7,
+        shoot: base - 6,
         dribble: base + 1,
         pass: base + 4,
-        defense: base - 1,
+        defense: base,
         speed: base - 1,
         adaptability: base + (eye !== 'None' ? 5 : 1),
       };
@@ -1403,10 +1404,10 @@ function computePositionStats(
     case 'CAM':
       defaults = {
         offense: base + 1,
-        shoot: base - 5,
+        shoot: base - 4,
         dribble: base + 3,
         pass: base + 6,
-        defense: base - 10,
+        defense: base - 8,
         speed: base,
         adaptability: base + (eye !== 'None' ? 6 : 2),
       };
@@ -1418,7 +1419,7 @@ function computePositionStats(
         shoot: base - 2,
         dribble: base + 3,
         pass: base - 2,
-        defense: base - 14,
+        defense: base - 12,
         speed: base + 5,
         adaptability: base + (eye !== 'None' ? 5 : -1),
       };
@@ -1429,9 +1430,9 @@ function computePositionStats(
         offense: base + 3,
         shoot: base + 4,
         dribble: base - 3,
-        pass: base - 7,
-        defense: base - 16,
-        speed: base,
+        pass: base - 6,
+        defense: base - 13,
+        speed: base + 1,
         adaptability: base + eyeBonus,
       };
       break;
@@ -1449,6 +1450,8 @@ function computePositionStats(
 }
 
 export const ADDITIONAL_PLAYERS_SEED: Player[] = COMPACT_PLAYERS.map((c) => {
+  const stats = computePositionStats(c.pos, c.ovr, c.eye, c.stats);
+  const overall_rating = calculateOverallRating(stats);
   return {
     id: c.id,
     name: c.name,
@@ -1456,11 +1459,11 @@ export const ADDITIONAL_PLAYERS_SEED: Player[] = COMPACT_PLAYERS.map((c) => {
     team: c.team,
     position: c.pos,
     rank_tier: c.rank,
-    overall_rating: c.ovr,
+    overall_rating,
     primary_eye_type: c.eye,
     primary_weapon: c.weapon,
     weapon_description: c.desc,
-    stats: computePositionStats(c.pos, c.ovr, c.eye, c.stats),
+    stats,
     stats_awakened: null,
     zero_state_description: `Flow Peak: Unleashes ${c.weapon} at maximum intensity under high-stakes elimination pressure.`,
     portrait: `/portraits/${c.id}.png`,
@@ -1473,7 +1476,7 @@ export const ADDITIONAL_PLAYERS_SEED: Player[] = COMPACT_PLAYERS.map((c) => {
       analysis: `${c.name} represents ${c.team} at ${c.pos}, leveraging ${c.weapon} to carve out decisive impact in Blue Lock's fiercely competitive ecosystem.`,
     },
     is_spoiler: Boolean(c.spoiler),
-    like_count: Math.max(45, Math.round((c.ovr - 60) * 18)),
+    like_count: Math.max(45, Math.round((overall_rating - 60) * 18)),
     jersey_number: c.jersey ?? 11,
     height_cm: 178,
     age: 18,

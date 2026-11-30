@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Player } from '../types.ts';
+import { calculateOverallRating } from '../utils/rating.ts';
 import { EgoRadarChart } from '../components/EgoRadarChart.tsx';
 import { AdaptabilityGauge } from '../components/AdaptabilityGauge.tsx';
 import { UserNotesModule } from '../components/UserNotesModule.tsx';
@@ -45,6 +46,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
 
   // Active stats depends on awakening toggle
   const currentStats = isAwakened && player.stats_awakened ? player.stats_awakened : player.stats;
+  const displayedOverall = isAwakened ? calculateOverallRating(currentStats) : player.overall_rating;
 
   const statItems = [
     { label: 'OFFENSE', value: currentStats.offense, color: 'text-rose-400' },
@@ -134,18 +136,18 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
             <div className="px-5 py-3 rounded-2xl bg-slate-950/80 border border-slate-800 text-center">
               <div className="text-[11px] font-mono text-slate-400 uppercase font-semibold">
-                {isAwakened ? 'AWAKENED OVR' : player.overall_rating > 99 ? 'WORLD PRO EX OVR' : 'OVERALL RATING'}
+                {isAwakened ? 'AWAKENED OVR' : displayedOverall > 99 ? 'WORLD PRO EX OVR' : 'OVERALL RATING'}
               </div>
               <div
                 className={`text-4xl font-black font-heading ${
                   isAwakened
                     ? 'text-purple-400 text-glow-cyan'
-                    : player.overall_rating > 99
+                    : displayedOverall > 99
                     ? 'text-amber-400 text-glow-gold'
                     : 'text-cyan-400 text-glow-cyan'
                 }`}
               >
-                {isAwakened ? player.overall_rating + 4 : player.overall_rating}
+                {displayedOverall}
               </div>
             </div>
 
