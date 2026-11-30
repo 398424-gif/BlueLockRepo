@@ -3,6 +3,25 @@ import { PLAYERS_SEED, INITIAL_SITE_CONFIG, INITIAL_PUBLIC_TIER_LISTS, INITIAL_U
 
 const API_BASE = '/api';
 
+let inMemoryAuthToken: string | null = null;
+
+export function setInMemoryAuthToken(token: string | null) {
+  inMemoryAuthToken = token;
+}
+
+export function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set('X-Requested-With', 'XMLHttpRequest');
+  if (inMemoryAuthToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${inMemoryAuthToken}`);
+  }
+  return fetch(url, {
+    ...init,
+    credentials: 'include',
+    headers,
+  });
+}
+
 export const api = {
   // Players
   async getPlayers(): Promise<Player[]> {
@@ -57,7 +76,7 @@ export const api = {
   },
 
   async createNote(data: { player_id: string; note: string; user_id: string; username: string }): Promise<UserNote> {
-    const res = await fetch(`${API_BASE}/notes`, {
+    const res = await apiFetch(`${API_BASE}/notes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -68,7 +87,7 @@ export const api = {
   },
 
   async updateNote(id: string, noteText: string): Promise<UserNote> {
-    const res = await fetch(`${API_BASE}/notes/${id}`, {
+    const res = await apiFetch(`${API_BASE}/notes/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ note: noteText }),
@@ -79,7 +98,7 @@ export const api = {
   },
 
   async deleteNote(id: string): Promise<boolean> {
-    const res = await fetch(`${API_BASE}/notes/${id}`, {
+    const res = await apiFetch(`${API_BASE}/notes/${id}`, {
       method: 'DELETE',
     });
     const result = await res.json();
@@ -91,7 +110,7 @@ export const api = {
     try {
       const params = new URLSearchParams();
       if (userId) params.append('user_id', userId);
-      const res = await fetch(`${API_BASE}/lineups?${params.toString()}`);
+      const res = await apiFetch(`${API_BASE}/lineups?${params.toString()}`);
       const data = await res.json();
       return data.data || [];
     } catch {
@@ -108,7 +127,7 @@ export const api = {
     total_overall: number;
     chemistry_score: number;
   }): Promise<UserLineup> {
-    const res = await fetch(`${API_BASE}/lineups`, {
+    const res = await apiFetch(`${API_BASE}/lineups`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(lineupData),
@@ -119,7 +138,7 @@ export const api = {
   },
 
   async deleteLineup(id: string): Promise<boolean> {
-    const res = await fetch(`${API_BASE}/lineups/${id}`, { method: 'DELETE' });
+    const res = await apiFetch(`${API_BASE}/lineups/${id}`, { method: 'DELETE' });
     const result = await res.json();
     return result.success;
   },
@@ -153,7 +172,7 @@ export const api = {
     username: string;
     is_public: boolean;
   }): Promise<UserTierList> {
-    const res = await fetch(`${API_BASE}/tier-lists`, {
+    const res = await apiFetch(`${API_BASE}/tier-lists`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(tierListData),
@@ -165,7 +184,7 @@ export const api = {
 
   async incrementTierListView(id: string): Promise<number> {
     try {
-      const res = await fetch(`${API_BASE}/tier-lists/${id}/view`, { method: 'POST' });
+      const res = await apiFetch(`${API_BASE}/tier-lists/${id}/view`, { method: 'POST' });
       const data = await res.json();
       return data.view_count;
     } catch {
@@ -175,7 +194,7 @@ export const api = {
 
   async toggleTierListLike(id: string, userId?: string): Promise<{ liked: boolean; like_count: number }> {
     try {
-      const res = await fetch(`${API_BASE}/tier-lists/${id}/like`, {
+      const res = await apiFetch(`${API_BASE}/tier-lists/${id}/like`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId }),
@@ -188,7 +207,7 @@ export const api = {
   },
 
   async deleteTierList(id: string): Promise<boolean> {
-    const res = await fetch(`${API_BASE}/tier-lists/${id}`, { method: 'DELETE' });
+    const res = await apiFetch(`${API_BASE}/tier-lists/${id}`, { method: 'DELETE' });
     const result = await res.json();
     return result.success;
   },
@@ -227,31 +246,85 @@ export const api = {
   },
 
   // Manga Reading Progress
-  async getMangaProgress(userId?: string): Promise<MangaProgress> {
+  getCachedMangaProgress(userId: string = 'guest'): MangaProgress | null {
     try {
-      const params = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
-      const res = await fetch(`${API_BASE}/manga-progress${params}`);
+      const raw = localStorage.getItem(`bl_manga_progress_${userId}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as MangaProgress;
+      if (parsed && typeof parsed.last_read_chapter === 'number') {
+        return parsed;
+      }
+    } catch {
+      // ignore invalid cache
+    }
+    return null;
+  },
+
+  async getMangaProgress(userId?: string): Promise<MangaProgress> {
+    const uid = userId || 'guest';
+    const localCached = this.getCachedMangaProgress(uid);
+    try {
+      const params = `?user_id=${encodeURIComponent(uid)}`;
+      const res = await apiFetch(`${API_BASE}/manga-progress${params}`);
       const data = await res.json();
-      if (data.success && data.data) return data.data;
+      if (data.success && data.data) {
+        const serverProgress = data.data as MangaProgress;
+        if (serverProgress.has_saved_session) {
+          try {
+            localStorage.setItem(`bl_manga_progress_${uid}`, JSON.stringify(serverProgress));
+          } catch {
+            // ignore quota errors
+          }
+          return serverProgress;
+        }
+        if (localCached?.has_saved_session) {
+          return localCached;
+        }
+        return serverProgress;
+      }
     } catch {
       // fallback below
     }
-    return {
-      user_id: userId || 'guest',
-      read_chapters: [],
-      bookmarked_chapters: [369],
-      last_read_chapter: 369,
-      updated_at: new Date().toISOString(),
-    };
+    return (
+      localCached || {
+        user_id: uid,
+        read_chapters: [],
+        bookmarked_chapters: [369],
+        last_read_chapter: 369,
+        last_read_page: 0,
+        reader_mode: 'page',
+        has_saved_session: false,
+        updated_at: new Date().toISOString(),
+      }
+    );
   },
 
   async saveMangaProgress(progress: Omit<MangaProgress, 'updated_at'>): Promise<MangaProgress> {
-    const res = await fetch(`${API_BASE}/manga-progress`, {
+    const uid = progress.user_id || 'guest';
+    const optimistic: MangaProgress = {
+      ...progress,
+      has_saved_session: progress.has_saved_session ?? true,
+      updated_at: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(`bl_manga_progress_${uid}`, JSON.stringify(optimistic));
+    } catch {
+      // ignore quota errors
+    }
+    const res = await apiFetch(`${API_BASE}/manga-progress`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(progress),
+      body: JSON.stringify(optimistic),
     });
     const result = await res.json();
-    return result.data;
+    if (result.success && result.data) {
+      try {
+        localStorage.setItem(`bl_manga_progress_${uid}`, JSON.stringify(result.data));
+      } catch {
+        // ignore quota errors
+      }
+      return result.data;
+    }
+    return optimistic;
   },
 };

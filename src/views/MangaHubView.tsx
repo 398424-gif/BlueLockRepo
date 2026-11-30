@@ -43,23 +43,53 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
   const { user } = useAuth();
   const userId = user?.id || 'guest';
 
-  // Progress state
-  const [progress, setProgress] = useState<MangaProgress>({
-    user_id: userId,
-    read_chapters: [],
-    bookmarked_chapters: [LATEST_MANGA_CHAPTER],
-    last_read_chapter: LATEST_MANGA_CHAPTER,
-    updated_at: new Date().toISOString(),
-  });
+  // Read instant cached progress so returning users resume immediately without flash
+  const cachedInitial = useMemo(() => api.getCachedMangaProgress(userId), [userId]);
 
-  // Active reader state
-  const [activeChapterNum, setActiveChapterNum] = useState<number | null>(
+  const initialChapterValid =
     initialChapter && initialChapter >= 1 && initialChapter <= LATEST_MANGA_CHAPTER
       ? initialChapter
+      : null;
+
+  const shouldAutoResumeCached =
+    initialChapterValid === null &&
+    Boolean(cachedInitial?.has_saved_session) &&
+    typeof cachedInitial?.last_read_chapter === 'number';
+
+  // Progress state
+  const [progress, setProgress] = useState<MangaProgress>(() =>
+    cachedInitial || {
+      user_id: userId,
+      read_chapters: [],
+      bookmarked_chapters: [LATEST_MANGA_CHAPTER],
+      last_read_chapter: LATEST_MANGA_CHAPTER,
+      last_read_page: 0,
+      reader_mode: 'page',
+      has_saved_session: false,
+      updated_at: new Date().toISOString(),
+    }
+  );
+  const progressRef = React.useRef<MangaProgress>(progress);
+  progressRef.current = progress;
+
+  // Track if user intentionally clicked "All Chapters" to browse the catalog in this session
+  const userExitedToCatalogRef = React.useRef<boolean>(false);
+
+  // Active reader state
+  const [activeChapterNum, setActiveChapterNum] = useState<number | null>(() =>
+    initialChapterValid ?? (shouldAutoResumeCached ? cachedInitial!.last_read_chapter : null)
+  );
+  const [readerViewMode, setReaderViewMode] = useState<'page' | 'scroll'>(
+    () => cachedInitial?.reader_mode || 'page'
+  );
+  const [currentPageIdx, setCurrentPageIdx] = useState<number>(() =>
+    shouldAutoResumeCached ? Math.max(0, cachedInitial?.last_read_page || 0) : 0
+  );
+  const [resumedNotice, setResumedNotice] = useState<string | null>(() =>
+    shouldAutoResumeCached
+      ? `Resumed Ch. ${cachedInitial!.last_read_chapter} • Panel ${(cachedInitial?.last_read_page || 0) + 1}`
       : null
   );
-  const [readerViewMode, setReaderViewMode] = useState<'page' | 'scroll'>('page');
-  const [currentPageIdx, setCurrentPageIdx] = useState<number>(0);
 
   // Catalog filter state
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -69,37 +99,85 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
   const [currentCatalogPage, setCurrentCatalogPage] = useState<number>(1);
   const itemsPerPage = 18;
 
+  const persistProgress = useCallback(
+    async (
+      updater:
+        | Omit<MangaProgress, 'updated_at'>
+        | ((prev: MangaProgress) => Omit<MangaProgress, 'updated_at'>)
+    ) => {
+      const prev = progressRef.current;
+      const nextBase = typeof updater === 'function' ? updater(prev) : updater;
+      const nextFull: MangaProgress = {
+        ...nextBase,
+        has_saved_session: nextBase.has_saved_session ?? true,
+        updated_at: new Date().toISOString(),
+      };
+      progressRef.current = nextFull;
+      setProgress(nextFull);
+      try {
+        await api.saveMangaProgress(nextBase);
+      } catch {
+        // local state & localStorage cache preserved
+      }
+    },
+    []
+  );
+
+  // Handle explicit chapter deep link (?view=manga&ch=...)
   useEffect(() => {
     if (initialChapter && initialChapter >= 1 && initialChapter <= LATEST_MANGA_CHAPTER) {
+      userExitedToCatalogRef.current = false;
+      const isSameAsSaved = progressRef.current.last_read_chapter === initialChapter;
+      const startPage = isSameAsSaved ? Math.max(0, progressRef.current.last_read_page || 0) : 0;
       setActiveChapterNum(initialChapter);
-      setCurrentPageIdx(0);
+      setCurrentPageIdx(startPage);
+      setResumedNotice(
+        isSameAsSaved && startPage > 0
+          ? `Resumed Ch. ${initialChapter} • Panel ${startPage + 1}`
+          : null
+      );
+      persistProgress((prev) => ({
+        user_id: userId,
+        read_chapters: prev.read_chapters,
+        bookmarked_chapters: prev.bookmarked_chapters,
+        last_read_chapter: initialChapter,
+        last_read_page: startPage,
+        reader_mode: prev.reader_mode || 'page',
+        has_saved_session: true,
+      }));
     }
-  }, [initialChapter]);
+  }, [initialChapter, userId, persistProgress]);
 
-  // Load persisted manga reading progress
+  // Load persisted manga reading progress from server and auto-resume where the user left off
   useEffect(() => {
     let mounted = true;
     api.getMangaProgress(userId).then((data) => {
-      if (mounted && data) {
-        setProgress(data);
+      if (!mounted || !data) return;
+      progressRef.current = data;
+      setProgress(data);
+
+      if (
+        !initialChapter &&
+        !userExitedToCatalogRef.current &&
+        data.has_saved_session &&
+        data.last_read_chapter >= 1 &&
+        data.last_read_chapter <= LATEST_MANGA_CHAPTER
+      ) {
+        const chapterEntry = ALL_MANGA_CHAPTERS.find((c) => c.number === data.last_read_chapter);
+        const maxPage = chapterEntry ? Math.max(0, chapterEntry.pages.length - 1) : 0;
+        const restoredPage = Math.max(0, Math.min(maxPage, data.last_read_page || 0));
+        setActiveChapterNum(data.last_read_chapter);
+        setCurrentPageIdx(restoredPage);
+        if (data.reader_mode) {
+          setReaderViewMode(data.reader_mode);
+        }
+        setResumedNotice(`Resumed Ch. ${data.last_read_chapter} • Panel ${restoredPage + 1}`);
       }
     });
     return () => {
       mounted = false;
     };
-  }, [userId]);
-
-  const persistProgress = useCallback(
-    async (next: Omit<MangaProgress, 'updated_at'>) => {
-      setProgress({ ...next, updated_at: new Date().toISOString() });
-      try {
-        await api.saveMangaProgress(next);
-      } catch {
-        // local state preserved
-      }
-    },
-    []
-  );
+  }, [userId, initialChapter]);
 
   const activeChapter: MangaChapterEntry | null = useMemo(() => {
     if (!activeChapterNum) return null;
@@ -109,50 +187,125 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
   const readSet = useMemo(() => new Set(progress.read_chapters), [progress.read_chapters]);
   const bookmarkSet = useMemo(() => new Set(progress.bookmarked_chapters), [progress.bookmarked_chapters]);
 
-  const openChapter = (num: number) => {
-    setActiveChapterNum(num);
-    setCurrentPageIdx(0);
-    persistProgress({
-      user_id: userId,
-      read_chapters: progress.read_chapters,
-      bookmarked_chapters: progress.bookmarked_chapters,
-      last_read_chapter: num,
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const openChapter = useCallback(
+    (num: number, startPage: number = 0) => {
+      userExitedToCatalogRef.current = false;
+      const chapterEntry = ALL_MANGA_CHAPTERS.find((c) => c.number === num);
+      const maxPage = chapterEntry ? Math.max(0, chapterEntry.pages.length - 1) : 0;
+      const safePage = Math.max(0, Math.min(maxPage, startPage));
 
-  const toggleRead = (num: number) => {
-    const nextRead = readSet.has(num)
-      ? progress.read_chapters.filter((n) => n !== num)
-      : [...progress.read_chapters, num];
-    persistProgress({
-      user_id: userId,
-      read_chapters: nextRead,
-      bookmarked_chapters: progress.bookmarked_chapters,
-      last_read_chapter: num,
-    });
-  };
+      setActiveChapterNum(num);
+      setCurrentPageIdx(safePage);
+      setResumedNotice(safePage > 0 ? `Resumed Ch. ${num} • Panel ${safePage + 1}` : null);
+      persistProgress((prev) => ({
+        user_id: userId,
+        read_chapters: prev.read_chapters,
+        bookmarked_chapters: prev.bookmarked_chapters,
+        last_read_chapter: num,
+        last_read_page: safePage,
+        reader_mode: prev.reader_mode || readerViewMode,
+        has_saved_session: true,
+      }));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [userId, readerViewMode, persistProgress]
+  );
 
-  const toggleBookmark = (num: number) => {
-    const nextBookmarks = bookmarkSet.has(num)
-      ? progress.bookmarked_chapters.filter((n) => n !== num)
-      : [...progress.bookmarked_chapters, num];
-    persistProgress({
-      user_id: userId,
-      read_chapters: progress.read_chapters,
-      bookmarked_chapters: nextBookmarks,
-      last_read_chapter: progress.last_read_chapter,
-    });
-  };
+  const goToPage = useCallback(
+    (pageIdx: number) => {
+      if (!activeChapter) return;
+      const safeIdx = Math.max(0, Math.min(activeChapter.pages.length - 1, pageIdx));
+      setCurrentPageIdx(safeIdx);
+      setResumedNotice(null);
+      persistProgress((prev) => ({
+        user_id: userId,
+        read_chapters: prev.read_chapters,
+        bookmarked_chapters: prev.bookmarked_chapters,
+        last_read_chapter: activeChapter.number,
+        last_read_page: safeIdx,
+        reader_mode: prev.reader_mode || readerViewMode,
+        has_saved_session: true,
+      }));
+    },
+    [activeChapter, userId, readerViewMode, persistProgress]
+  );
+
+  const changeReaderMode = useCallback(
+    (mode: 'page' | 'scroll') => {
+      setReaderViewMode(mode);
+      if (!activeChapter) return;
+      persistProgress((prev) => ({
+        user_id: userId,
+        read_chapters: prev.read_chapters,
+        bookmarked_chapters: prev.bookmarked_chapters,
+        last_read_chapter: activeChapter.number,
+        last_read_page: currentPageIdx,
+        reader_mode: mode,
+        has_saved_session: true,
+      }));
+    },
+    [activeChapter, currentPageIdx, userId, persistProgress]
+  );
+
+  const exitToCatalog = useCallback(() => {
+    userExitedToCatalogRef.current = true;
+    setActiveChapterNum(null);
+    setResumedNotice(null);
+  }, []);
+
+  const toggleRead = useCallback(
+    (num: number) => {
+      persistProgress((prev) => {
+        const exists = prev.read_chapters.includes(num);
+        const nextRead = exists
+          ? prev.read_chapters.filter((n) => n !== num)
+          : [...prev.read_chapters, num];
+        return {
+          user_id: userId,
+          read_chapters: nextRead,
+          bookmarked_chapters: prev.bookmarked_chapters,
+          last_read_chapter: num,
+          last_read_page: prev.last_read_chapter === num ? prev.last_read_page ?? 0 : 0,
+          reader_mode: prev.reader_mode || readerViewMode,
+          has_saved_session: true,
+        };
+      });
+    },
+    [userId, readerViewMode, persistProgress]
+  );
+
+  const toggleBookmark = useCallback(
+    (num: number) => {
+      persistProgress((prev) => {
+        const exists = prev.bookmarked_chapters.includes(num);
+        const nextBookmarks = exists
+          ? prev.bookmarked_chapters.filter((n) => n !== num)
+          : [...prev.bookmarked_chapters, num];
+        return {
+          user_id: userId,
+          read_chapters: prev.read_chapters,
+          bookmarked_chapters: nextBookmarks,
+          last_read_chapter: prev.last_read_chapter,
+          last_read_page: prev.last_read_page ?? 0,
+          reader_mode: prev.reader_mode || readerViewMode,
+          has_saved_session: prev.has_saved_session,
+        };
+      });
+    },
+    [userId, readerViewMode, persistProgress]
+  );
 
   const markAllCaughtUp = () => {
     const allNums = Array.from({ length: LATEST_MANGA_CHAPTER }, (_, i) => i + 1);
-    persistProgress({
+    persistProgress((prev) => ({
       user_id: userId,
       read_chapters: allNums,
-      bookmarked_chapters: progress.bookmarked_chapters,
+      bookmarked_chapters: prev.bookmarked_chapters,
       last_read_chapter: LATEST_MANGA_CHAPTER,
-    });
+      last_read_page: 0,
+      reader_mode: prev.reader_mode || readerViewMode,
+      has_saved_session: true,
+    }));
   };
 
   // Keyboard navigation inside Storyboard Reader
@@ -161,21 +314,21 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') {
         if (currentPageIdx < activeChapter.pages.length - 1) {
-          setCurrentPageIdx((p) => p + 1);
+          goToPage(currentPageIdx + 1);
         } else if (activeChapter.number < LATEST_MANGA_CHAPTER) {
-          openChapter(activeChapter.number + 1);
+          openChapter(activeChapter.number + 1, 0);
         }
       } else if (e.key === 'ArrowLeft') {
         if (currentPageIdx > 0) {
-          setCurrentPageIdx((p) => p - 1);
+          goToPage(currentPageIdx - 1);
         } else if (activeChapter.number > 1) {
-          openChapter(activeChapter.number - 1);
+          openChapter(activeChapter.number - 1, 0);
         }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeChapter, readerViewMode, currentPageIdx]);
+  }, [activeChapter, readerViewMode, currentPageIdx, goToPage, openChapter]);
 
   // Reset pagination when filters change
   useEffect(() => {
@@ -211,7 +364,7 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
     e.preventDefault();
     const num = parseInt(jumpInput, 10);
     if (!Number.isNaN(num) && num >= 1 && num <= LATEST_MANGA_CHAPTER) {
-      openChapter(num);
+      openChapter(num, 0);
       setJumpInput('');
     }
   };
@@ -245,11 +398,27 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
 
     return (
       <div className="space-y-6 animate-fade-in pb-12">
+        {/* Auto-Resume Banner if restored directly from saved progress */}
+        {resumedNotice && (
+          <div className="px-4 py-2.5 rounded-xl bg-cyan-950/50 border border-cyan-500/40 text-xs font-mono text-cyan-300 flex items-center justify-between gap-2 animate-fade-in">
+            <span className="flex items-center gap-2">
+              <Bookmark className="w-3.5 h-3.5 text-cyan-400 fill-cyan-400 shrink-0" />
+              <strong>Auto-Resumed:</strong> {resumedNotice} — automatically saved for your account.
+            </span>
+            <button
+              onClick={exitToCatalog}
+              className="text-[11px] text-slate-300 hover:text-cyan-300 underline cursor-pointer shrink-0"
+            >
+              Browse All Chapters
+            </button>
+          </div>
+        )}
+
         {/* Top Reader Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5">
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setActiveChapterNum(null)}
+              onClick={exitToCatalog}
               className="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-mono flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" /> All Chapters
@@ -291,7 +460,7 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
 
             <div className="flex items-center rounded-xl bg-slate-950 border border-slate-800 p-0.5">
               <button
-                onClick={() => setReaderViewMode('page')}
+                onClick={() => changeReaderMode('page')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-mono flex items-center gap-1 cursor-pointer ${
                   readerViewMode === 'page' ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400'
                 }`}
@@ -300,7 +469,7 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
                 <Columns2 className="w-3.5 h-3.5" /> Pages
               </button>
               <button
-                onClick={() => setReaderViewMode('scroll')}
+                onClick={() => changeReaderMode('scroll')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-mono flex items-center gap-1 cursor-pointer ${
                   readerViewMode === 'scroll' ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400'
                 }`}
@@ -440,8 +609,8 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
             <div className="flex items-center justify-between gap-4">
               <button
                 onClick={() => {
-                  if (currentPageIdx > 0) setCurrentPageIdx((p) => p - 1);
-                  else if (activeChapter.number > 1) openChapter(activeChapter.number - 1);
+                  if (currentPageIdx > 0) goToPage(currentPageIdx - 1);
+                  else if (activeChapter.number > 1) openChapter(activeChapter.number - 1, 0);
                 }}
                 disabled={currentPageIdx === 0 && activeChapter.number <= 1}
                 className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-heading font-bold uppercase disabled:opacity-30 flex items-center gap-1.5 cursor-pointer"
@@ -454,7 +623,7 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
                 {activeChapter.pages.map((pg, idx) => (
                   <button
                     key={pg.pageNumber}
-                    onClick={() => setCurrentPageIdx(idx)}
+                    onClick={() => goToPage(idx)}
                     className={`w-8 h-8 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
                       idx === currentPageIdx
                         ? 'bg-cyan-500 text-slate-950 glow-cyan-sm'
@@ -469,10 +638,10 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
               <button
                 onClick={() => {
                   if (currentPageIdx < activeChapter.pages.length - 1) {
-                    setCurrentPageIdx((p) => p + 1);
+                    goToPage(currentPageIdx + 1);
                   } else if (activeChapter.number < LATEST_MANGA_CHAPTER) {
                     if (!isRead) toggleRead(activeChapter.number);
-                    openChapter(activeChapter.number + 1);
+                    openChapter(activeChapter.number + 1, 0);
                   } else if (!isRead) {
                     toggleRead(activeChapter.number);
                   }
@@ -609,18 +778,27 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
 
           <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-3 shrink-0">
             <div className="flex flex-wrap items-center gap-2">
+              {progress.has_saved_session && (
+                <button
+                  onClick={() =>
+                    openChapter(progress.last_read_chapter, progress.last_read_page || 0)
+                  }
+                  className="px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-heading font-black text-xs uppercase tracking-wider flex items-center gap-2 glow-cyan cursor-pointer"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  Resume Ch. {progress.last_read_chapter} • Panel {(progress.last_read_page || 0) + 1}
+                </button>
+              )}
               <button
-                onClick={() => openChapter(LATEST_MANGA_CHAPTER)}
-                className="px-5 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-heading font-black text-xs uppercase tracking-wider flex items-center gap-2 glow-cyan cursor-pointer"
+                onClick={() => openChapter(LATEST_MANGA_CHAPTER, 0)}
+                className={`px-5 py-3 rounded-xl font-heading font-black text-xs uppercase tracking-wider flex items-center gap-2 cursor-pointer ${
+                  progress.has_saved_session
+                    ? 'bg-slate-900 hover:bg-slate-800 border border-cyan-500/40 text-cyan-300'
+                    : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 glow-cyan'
+                }`}
               >
                 <BookOpen className="w-4 h-4" />
                 Read Latest Ch. {LATEST_MANGA_CHAPTER}
-              </button>
-              <button
-                onClick={() => openChapter(progress.last_read_chapter || LATEST_MANGA_CHAPTER)}
-                className="px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-mono text-xs cursor-pointer"
-              >
-                Resume Ch. {progress.last_read_chapter || LATEST_MANGA_CHAPTER}
               </button>
             </div>
 
@@ -728,20 +906,23 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
           const isRead = readSet.has(ch.number);
           const isBookmarked = bookmarkSet.has(ch.number);
           const isLatest = ch.number === LATEST_MANGA_CHAPTER;
+          const isLastRead = Boolean(progress.has_saved_session) && progress.last_read_chapter === ch.number;
           const urls = getChapterReaderUrls(ch.number);
 
           return (
             <div
               key={ch.number}
               className={`rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 ${
-                isLatest
+                isLastRead
+                  ? 'bg-gradient-to-br from-emerald-950/40 via-slate-900 to-slate-950 border-emerald-400/70 shadow-lg'
+                  : isLatest
                   ? 'bg-gradient-to-br from-cyan-950/50 via-slate-900 to-slate-950 border-cyan-400/60 shadow-lg'
                   : 'bg-slate-900/90 border-slate-800 hover:border-cyan-500/40'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span
                       className={`px-2 py-0.5 rounded text-xs font-heading font-black ${
                         isLatest
@@ -753,6 +934,11 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
                     >
                       CH. {ch.number}
                     </span>
+                    {isLastRead && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[9px] font-mono font-bold uppercase">
+                        LAST READ • P{(progress.last_read_page || 0) + 1}
+                      </span>
+                    )}
                     <span className="text-[10px] font-mono text-slate-400 uppercase truncate max-w-[140px]">
                       {ch.releaseTag}
                     </span>
@@ -789,10 +975,10 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
 
               <div className="pt-2 border-t border-slate-800/80 flex items-center gap-2">
                 <button
-                  onClick={() => openChapter(ch.number)}
+                  onClick={() => openChapter(ch.number, isLastRead ? progress.last_read_page || 0 : 0)}
                   className="flex-1 py-2 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-slate-950 border border-cyan-500/40 font-heading font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <BookOpen className="w-3.5 h-3.5" /> Read In-App
+                  <BookOpen className="w-3.5 h-3.5" /> {isLastRead ? 'Resume In-App' : 'Read In-App'}
                 </button>
                 <a
                   href={urls.onlineSearch}

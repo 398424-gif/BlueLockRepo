@@ -49,7 +49,6 @@ export interface User {
   username: string;
   email: string;
   phone?: string;
-  password?: string;
   avatar: string;
   role: 'egoist' | 'coach' | 'scout';
   created_at: string;
@@ -61,7 +60,7 @@ export interface QuickLoginAccount {
   email?: string;
   avatar: string;
   role: 'egoist' | 'coach' | 'scout';
-  quickToken: string;
+  hasQuickCookie?: boolean;
   lastUsedAt: string;
 }
 
@@ -118,6 +117,9 @@ export interface MangaProgress {
   read_chapters: number[];
   bookmarked_chapters: number[];
   last_read_chapter: number;
+  last_read_page?: number;
+  reader_mode?: 'page' | 'scroll';
+  has_saved_session?: boolean;
   updated_at: string;
 }
 

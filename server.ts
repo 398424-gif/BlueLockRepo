@@ -14,20 +14,119 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 const httpServer = createServer(app);
 const port = parseInt(process.env.PORT || '5000', 10);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
-const QUICK_AUTH_SECRET = process.env.QUICK_AUTH_SECRET || 'bluelock-egoist-quick-auth-v1';
+const SESSION_COOKIE_NAME = 'bl_session';
+const QUICK_COOKIE_NAME = 'bl_quick_tokens';
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-function computeQuickToken(user: User): string {
-  const payload = `${user.id}:${user.username.toLowerCase()}:${user.password || ''}`;
-  return crypto.createHmac('sha256', QUICK_AUTH_SECRET).update(payload).digest('hex');
+interface ServerUser extends User {
+  password?: string;
+  quick_token_hashes?: string[];
 }
 
-function sanitizeUser(user: User) {
-  const { password: _, ...safeUser } = user;
+interface StoredSession {
+  tokenHash: string;
+  userId: string;
+  createdAt: string;
+  expiresAt: number;
+}
+
+interface QuickCookieEntry {
+  userId: string;
+  token: string;
+}
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+function hashPassword(rawPassword: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(rawPassword, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(rawPassword: string, stored: string): boolean {
+  if (!stored) return false;
+  if (stored.startsWith('scrypt$')) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    const actualBuf = crypto.scryptSync(rawPassword, salt, 64);
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
+  }
+  const actualBuf = Buffer.from(rawPassword, 'utf8');
+  const expectedBuf = Buffer.from(stored, 'utf8');
+  return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+function sanitizeUser(user: ServerUser): User {
+  const { password: _p, quick_token_hashes: _q, ...safeUser } = user;
   return safeUser;
+}
+
+function isHttpsRequest(req: express.Request): boolean {
+  if (req.secure) return true;
+  const proto = req.headers['x-forwarded-proto'];
+  if (typeof proto === 'string') {
+    return proto.split(',')[0].trim().toLowerCase() === 'https';
+  }
+  return false;
+}
+
+function parseCookies(req: express.Request): Record<string, string> {
+  const header = req.headers.cookie;
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const rawVal = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(rawVal);
+    } catch {
+      out[key] = rawVal;
+    }
+  }
+  return out;
+}
+
+function appendCookie(
+  res: express.Response,
+  req: express.Request,
+  name: string,
+  value: string,
+  maxAgeSeconds: number
+) {
+  const secure = isHttpsRequest(req);
+  const attrs = secure
+    ? `Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None; Partitioned`
+    : `Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax`;
+  res.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; ${attrs}`);
+}
+
+function clearCookie(res: express.Response, req: express.Request, name: string) {
+  appendCookie(res, req, name, '', 0);
+}
+
+function verifyTrustedOrigin(req: express.Request): boolean {
+  if (req.headers['x-requested-with'] === 'XMLHttpRequest') return true;
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) return true;
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().split(',')[0].trim();
+  const origin = req.headers.origin || req.headers.referer;
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 app.use(express.json());
@@ -39,7 +138,8 @@ interface DBState {
   lineups: UserLineup[];
   tierLists: UserTierList[];
   config: SiteConfig;
-  users: User[];
+  users: ServerUser[];
+  sessions: StoredSession[];
   likes: UserLike[];
   mangaProgress: MangaProgress[];
 }
@@ -75,24 +175,40 @@ function initDB(): DBState {
         !storedConfig ||
         (storedConfig.chapter_number || 0) < INITIAL_SITE_CONFIG.chapter_number;
 
+      const rawUsers: ServerUser[] = parsed.users?.length
+        ? (parsed.users as ServerUser[])
+        : [
+            {
+              id: 'user-demo-egoist',
+              username: 'Isagi_Egoist',
+              email: 'egoist@bluelock.jp',
+              avatar: '',
+              role: 'egoist',
+              created_at: new Date().toISOString(),
+            },
+          ];
+
+      // Upgrade any legacy plaintext passwords to scrypt hashes on load
+      const migratedUsers: ServerUser[] = rawUsers
+        .filter((u) => !u.username.startsWith('test_'))
+        .map((u) => {
+          if (u.password && !u.password.startsWith('scrypt$')) {
+            return { ...u, password: hashPassword(u.password) };
+          }
+          return u;
+        });
+
+      const now = Date.now();
+      const validSessions = (parsed.sessions || []).filter((s) => s.expiresAt > now);
+
       const hydratedState: DBState = {
         players: mergedPlayers.length ? mergedPlayers : PLAYERS_SEED,
         notes: parsed.notes || [],
         lineups: parsed.lineups || INITIAL_USER_LINEUPS,
         tierLists: parsed.tierLists || INITIAL_PUBLIC_TIER_LISTS,
         config: shouldUpgradeConfig ? INITIAL_SITE_CONFIG : storedConfig,
-        users: parsed.users?.length
-          ? parsed.users
-          : [
-              {
-                id: 'user-demo-egoist',
-                username: 'Isagi_Egoist',
-                email: 'egoist@bluelock.jp',
-                avatar: '',
-                role: 'egoist',
-                created_at: new Date().toISOString(),
-              },
-            ],
+        users: migratedUsers,
+        sessions: validSessions,
         likes: parsed.likes || [],
         mangaProgress: parsed.mangaProgress || [],
       };
@@ -138,6 +254,7 @@ function initDB(): DBState {
         created_at: new Date().toISOString(),
       },
     ],
+    sessions: [],
     likes: [
       { user_id: 'user-demo-egoist', target_id: 'isagi-yoichi', target_type: 'player' },
     ],
@@ -207,6 +324,125 @@ app.post('/api/players/:id/like', (req, res) => {
   res.json({ success: true, liked, like_count: player.like_count });
 });
 
+// Auth & Session Helpers
+function getRequestSessionToken(req: express.Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  const cookies = parseCookies(req);
+  return cookies[SESSION_COOKIE_NAME] || null;
+}
+
+function getAuthenticatedUser(req: express.Request): ServerUser | null {
+  const token = getRequestSessionToken(req);
+  if (!token) return null;
+  const tokenHash = sha256Hex(token);
+  const now = Date.now();
+  const session = db.sessions.find((s) => s.tokenHash === tokenHash && s.expiresAt > now);
+  if (!session) return null;
+  return db.users.find((u) => u.id === session.userId) || null;
+}
+
+function createSessionForUser(userId: string): string {
+  const token = crypto.randomBytes(32).toString('hex');
+  const now = Date.now();
+  db.sessions = db.sessions.filter((s) => s.expiresAt > now).slice(-200);
+  db.sessions.push({
+    tokenHash: sha256Hex(token),
+    userId,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: now + SESSION_TTL_MS,
+  });
+  return token;
+}
+
+function issueQuickTokenForUser(user: ServerUser): string {
+  const token = crypto.randomBytes(32).toString('hex');
+  const hash = sha256Hex(token);
+  const existing = Array.isArray(user.quick_token_hashes) ? user.quick_token_hashes : [];
+  user.quick_token_hashes = [hash, ...existing].slice(0, 5);
+  return token;
+}
+
+function readQuickCookieEntries(req: express.Request): QuickCookieEntry[] {
+  const cookies = parseCookies(req);
+  const raw = cookies[QUICK_COOKIE_NAME];
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is QuickCookieEntry =>
+        Boolean(item && typeof item.userId === 'string' && typeof item.token === 'string')
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveQuickCookieEntry(
+  res: express.Response,
+  req: express.Request,
+  userId: string,
+  token: string
+) {
+  const existing = readQuickCookieEntries(req).filter((e) => e.userId !== userId);
+  const next = [{ userId, token }, ...existing].slice(0, 6);
+  appendCookie(res, req, QUICK_COOKIE_NAME, JSON.stringify(next), Math.floor(SESSION_TTL_MS / 1000));
+}
+
+function removeQuickCookieEntry(res: express.Response, req: express.Request, userId: string) {
+  const existing = readQuickCookieEntries(req).filter((e) => e.userId !== userId);
+  if (existing.length === 0) {
+    clearCookie(res, req, QUICK_COOKIE_NAME);
+  } else {
+    appendCookie(res, req, QUICK_COOKIE_NAME, JSON.stringify(existing), Math.floor(SESSION_TTL_MS / 1000));
+  }
+}
+
+function verifyQuickTokenMatch(user: ServerUser, token: string): boolean {
+  if (!token || !Array.isArray(user.quick_token_hashes) || user.quick_token_hashes.length === 0) {
+    return false;
+  }
+  const candidateHash = sha256Hex(token);
+  const candidateBuf = Buffer.from(candidateHash, 'utf8');
+  return user.quick_token_hashes.some((storedHash) => {
+    const storedBuf = Buffer.from(storedHash, 'utf8');
+    return storedBuf.length === candidateBuf.length && crypto.timingSafeEqual(storedBuf, candidateBuf);
+  });
+}
+
+function getRememberedAccountsFromCookie(req: express.Request) {
+  const entries = readQuickCookieEntries(req);
+  const accounts: {
+    id: string;
+    username: string;
+    email?: string;
+    avatar: string;
+    role: 'egoist' | 'coach' | 'scout';
+    hasQuickCookie: boolean;
+    lastUsedAt: string;
+  }[] = [];
+
+  for (const entry of entries) {
+    const user = db.users.find((u) => u.id === entry.userId);
+    if (!user) continue;
+    if (!verifyQuickTokenMatch(user, entry.token)) continue;
+    accounts.push({
+      id: user.id,
+      username: user.username,
+      email: user.email || undefined,
+      avatar: user.avatar,
+      role: user.role,
+      hasQuickCookie: true,
+      lastUsedAt: new Date().toISOString(),
+    });
+  }
+  return accounts;
+}
+
 // 2. User Notes (Full CRUD)
 app.get('/api/notes', (req, res) => {
   const { player_id, user_id } = req.query;
@@ -221,7 +457,15 @@ app.get('/api/notes', (req, res) => {
 });
 
 app.post('/api/notes', (req, res) => {
-  const { player_id, note, user_id, username } = req.body;
+  if (!verifyTrustedOrigin(req)) {
+    return res.status(403).json({ success: false, message: 'Forbidden origin' });
+  }
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, message: 'Please sign in to save tactical notes.' });
+  }
+
+  const { player_id, note } = req.body;
   if (!player_id || !note?.trim()) {
     return res.status(400).json({ success: false, message: 'Player ID and note text are required' });
   }
@@ -229,8 +473,8 @@ app.post('/api/notes', (req, res) => {
   const newNote: UserNote = {
     id: `note-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
     player_id,
-    user_id: user_id || 'user-demo-egoist',
-    username: username || 'Egoist',
+    user_id: authUser.id,
+    username: authUser.username,
     note: note.trim(),
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
@@ -242,12 +486,23 @@ app.post('/api/notes', (req, res) => {
 });
 
 app.put('/api/notes/:id', (req, res) => {
+  if (!verifyTrustedOrigin(req)) {
+    return res.status(403).json({ success: false, message: 'Forbidden origin' });
+  }
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, message: 'Authentication required' });
+  }
+
   const { id } = req.params;
   const { note } = req.body;
 
   const targetNote = db.notes.find((n) => n.id === id);
   if (!targetNote) {
     return res.status(404).json({ success: false, message: 'Note not found' });
+  }
+  if (targetNote.user_id !== authUser.id) {
+    return res.status(403).json({ success: false, message: 'You can only edit your own notes.' });
   }
 
   if (!note?.trim()) {
@@ -262,10 +517,21 @@ app.put('/api/notes/:id', (req, res) => {
 });
 
 app.delete('/api/notes/:id', (req, res) => {
+  if (!verifyTrustedOrigin(req)) {
+    return res.status(403).json({ success: false, message: 'Forbidden origin' });
+  }
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, message: 'Authentication required' });
+  }
+
   const { id } = req.params;
   const index = db.notes.findIndex((n) => n.id === id);
   if (index === -1) {
     return res.status(404).json({ success: false, message: 'Note not found' });
+  }
+  if (db.notes[index].user_id !== authUser.id) {
+    return res.status(403).json({ success: false, message: 'You can only delete your own notes.' });
   }
 
   db.notes.splice(index, 1);
@@ -284,7 +550,15 @@ app.get('/api/lineups', (req, res) => {
 });
 
 app.post('/api/lineups', (req, res) => {
-  const { title, formation, player_ids, user_id, username, total_overall, chemistry_score } = req.body;
+  if (!verifyTrustedOrigin(req)) {
+    return res.status(403).json({ success: false, message: 'Forbidden origin' });
+  }
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, message: 'Please sign in to save a squad lineup.' });
+  }
+
+  const { title, formation, player_ids, total_overall, chemistry_score } = req.body;
   if (!title || !formation || !Array.isArray(player_ids) || player_ids.length !== 11) {
     return res.status(400).json({
       success: false,
@@ -303,8 +577,8 @@ app.post('/api/lineups', (req, res) => {
 
   const newLineup: UserLineup = {
     id: `lineup-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    user_id: user_id || 'user-demo-egoist',
-    username: username || 'Egoist',
+    user_id: authUser.id,
+    username: authUser.username,
     title: title.trim(),
     formation,
     player_ids,
@@ -319,10 +593,21 @@ app.post('/api/lineups', (req, res) => {
 });
 
 app.delete('/api/lineups/:id', (req, res) => {
+  if (!verifyTrustedOrigin(req)) {
+    return res.status(403).json({ success: false, message: 'Forbidden origin' });
+  }
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, message: 'Authentication required' });
+  }
+
   const { id } = req.params;
   const index = db.lineups.findIndex((l) => l.id === id);
   if (index === -1) {
     return res.status(404).json({ success: false, message: 'Lineup not found' });
+  }
+  if (db.lineups[index].user_id !== authUser.id) {
+    return res.status(403).json({ success: false, message: 'You can only delete your own lineups.' });
   }
   db.lineups.splice(index, 1);
   saveDB();
@@ -343,15 +628,23 @@ app.get('/api/tier-lists/:id', (req, res) => {
 });
 
 app.post('/api/tier-lists', (req, res) => {
-  const { title, tiers, tier_meta, user_id, username, is_public } = req.body;
+  if (!verifyTrustedOrigin(req)) {
+    return res.status(403).json({ success: false, message: 'Forbidden origin' });
+  }
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, message: 'Please sign in to save a tier list.' });
+  }
+
+  const { title, tiers, tier_meta, is_public } = req.body;
   if (!title || !tiers) {
     return res.status(400).json({ success: false, message: 'Title and tiers mapping required' });
   }
 
   const newTierList: UserTierList = {
     id: `tierlist-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    user_id: user_id || 'user-demo-egoist',
-    username: username || 'Anonymous Egoist',
+    user_id: authUser.id,
+    username: authUser.username,
     title: title.trim(),
     tiers,
     ...(Array.isArray(tier_meta) ? { tier_meta } : {}),
@@ -377,9 +670,10 @@ app.post('/api/tier-lists/:id/view', (req, res) => {
 });
 
 app.post('/api/tier-lists/:id/like', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
   const { id } = req.params;
   const { userId } = req.body;
-  const uid = userId || 'anonymous';
+  const uid = authUser?.id || userId || 'anonymous';
 
   const item = db.tierLists.find((t) => t.id === id);
   if (!item) {
@@ -406,9 +700,20 @@ app.post('/api/tier-lists/:id/like', (req, res) => {
 });
 
 app.delete('/api/tier-lists/:id', (req, res) => {
+  if (!verifyTrustedOrigin(req)) {
+    return res.status(403).json({ success: false, message: 'Forbidden origin' });
+  }
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, message: 'Authentication required' });
+  }
+
   const index = db.tierLists.findIndex((t) => t.id === req.params.id);
   if (index === -1) {
     return res.status(404).json({ success: false, message: 'Tier list not found' });
+  }
+  if (db.tierLists[index].user_id !== authUser.id) {
+    return res.status(403).json({ success: false, message: 'You can only delete your own tier lists.' });
   }
   db.tierLists.splice(index, 1);
   saveDB();
@@ -434,30 +739,63 @@ app.put('/api/config', (req, res) => {
 
 // 5b. Manga Reading Progress
 app.get('/api/manga-progress', (req, res) => {
-  const userId = (req.query.user_id as string) || (req.headers['x-user-id'] as string) || 'guest';
-  const entry = (db.mangaProgress || []).find((m) => m.user_id === userId) || {
-    user_id: userId,
-    read_chapters: [],
-    bookmarked_chapters: [369],
-    last_read_chapter: 369,
-    updated_at: new Date().toISOString(),
-  };
+  const authUser = getAuthenticatedUser(req);
+  const userId = authUser?.id || (req.query.user_id as string) || 'guest';
+  const existing = (db.mangaProgress || []).find((m) => m.user_id === userId);
+  const entry: MangaProgress = existing
+    ? {
+        ...existing,
+        last_read_page: typeof existing.last_read_page === 'number' ? existing.last_read_page : 0,
+        reader_mode: existing.reader_mode === 'scroll' ? 'scroll' : 'page',
+        has_saved_session: existing.has_saved_session ?? true,
+      }
+    : {
+        user_id: userId,
+        read_chapters: [],
+        bookmarked_chapters: [369],
+        last_read_chapter: 369,
+        last_read_page: 0,
+        reader_mode: 'page',
+        has_saved_session: false,
+        updated_at: new Date().toISOString(),
+      };
   res.json({ success: true, data: entry });
 });
 
 app.post('/api/manga-progress', (req, res) => {
-  const { user_id, read_chapters, bookmarked_chapters, last_read_chapter } = req.body;
-  const uid = user_id || 'guest';
+  const authUser = getAuthenticatedUser(req);
+  const {
+    user_id,
+    read_chapters,
+    bookmarked_chapters,
+    last_read_chapter,
+    last_read_page,
+    reader_mode,
+    has_saved_session,
+  } = req.body;
+  const uid = authUser?.id || (typeof user_id === 'string' && !user_id.startsWith('user-') ? user_id : 'guest');
   if (!db.mangaProgress) db.mangaProgress = [];
 
   const idx = db.mangaProgress.findIndex((m) => m.user_id === uid);
+  const prev = idx >= 0 ? db.mangaProgress[idx] : undefined;
+  const clampedChapter = Math.max(1, Math.min(369, Number(last_read_chapter) || prev?.last_read_chapter || 369));
+  const cleanPage =
+    typeof last_read_page === 'number' && !Number.isNaN(last_read_page)
+      ? Math.max(0, Math.floor(last_read_page))
+      : prev?.last_read_page ?? 0;
+
   const updated: MangaProgress = {
     user_id: uid,
-    read_chapters: Array.isArray(read_chapters) ? Array.from(new Set(read_chapters)).sort((a, b) => a - b) : [],
+    read_chapters: Array.isArray(read_chapters)
+      ? Array.from(new Set(read_chapters)).sort((a, b) => a - b)
+      : prev?.read_chapters || [],
     bookmarked_chapters: Array.isArray(bookmarked_chapters)
       ? Array.from(new Set(bookmarked_chapters)).sort((a, b) => a - b)
-      : [],
-    last_read_chapter: Number(last_read_chapter) || 369,
+      : prev?.bookmarked_chapters || [],
+    last_read_chapter: clampedChapter,
+    last_read_page: cleanPage,
+    reader_mode: reader_mode === 'scroll' || reader_mode === 'page' ? reader_mode : prev?.reader_mode || 'page',
+    has_saved_session: has_saved_session !== undefined ? Boolean(has_saved_session) : true,
     updated_at: new Date().toISOString(),
   };
 
@@ -470,24 +808,61 @@ app.post('/api/manga-progress', (req, res) => {
 
 // 6. User Auth & Session
 app.get('/api/auth/me', (req, res) => {
-  const userId = req.headers['x-user-id'] as string;
-  if (!userId) {
-    return res.json({ success: true, user: null });
+  const user = getAuthenticatedUser(req);
+  const rememberedAccounts = getRememberedAccountsFromCookie(req);
+  res.json({
+    success: true,
+    user: user ? sanitizeUser(user) : null,
+    rememberedAccounts,
+  });
+});
+
+app.get('/api/auth/quick-accounts', (req, res) => {
+  res.json({
+    success: true,
+    accounts: getRememberedAccountsFromCookie(req),
+  });
+});
+
+app.post('/api/auth/quick-accounts/remove', (req, res) => {
+  if (!verifyTrustedOrigin(req)) {
+    return res.status(403).json({ success: false, message: 'Forbidden origin' });
   }
-  const user = db.users.find((u) => u.id === userId);
-  res.json({ success: true, user: user ? sanitizeUser(user) : null });
+  const { userId } = req.body;
+  if (typeof userId === 'string' && userId) {
+    removeQuickCookieEntry(res, req, userId);
+  }
+  res.json({ success: true, accounts: getRememberedAccountsFromCookie(req) });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  if (!verifyTrustedOrigin(req)) {
+    return res.status(403).json({ success: false, message: 'Forbidden origin' });
+  }
+  const token = getRequestSessionToken(req);
+  if (token) {
+    const tokenHash = sha256Hex(token);
+    db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
+    saveDB();
+  }
+  clearCookie(res, req, SESSION_COOKIE_NAME);
+  res.json({ success: true });
 });
 
 app.post('/api/auth/register', (req, res) => {
-  const { username, email, phone, password } = req.body;
-  if (!username?.trim()) {
+  const { username, email, phone, password, auto_login } = req.body;
+  const cleanUser = typeof username === 'string' ? username.trim() : '';
+  if (!cleanUser) {
     return res.status(400).json({ success: false, message: 'Username is required' });
   }
 
-  const cleanUser = username.trim();
-  const cleanEmail = email?.trim() ? email.trim().toLowerCase() : '';
-  const cleanPhone = phone?.trim() ? phone.trim().replace(/[^0-9+]/g, '') : '';
-  const cleanPass = password?.trim() || '';
+  const rawPass = typeof password === 'string' ? password : '';
+  if (!rawPass.trim() || rawPass.trim().length < 4) {
+    return res.status(400).json({ success: false, message: 'Password must be at least 4 characters long.' });
+  }
+
+  const cleanEmail = typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : '';
+  const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim().replace(/[^0-9+]/g, '') : '';
 
   // Check unique username
   const existingUser = db.users.find((u) => u.username.toLowerCase() === cleanUser.toLowerCase());
@@ -511,31 +886,43 @@ app.post('/api/auth/register', (req, res) => {
     }
   }
 
-  const newUser: User = {
+  const newUser: ServerUser = {
     id: `user-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
     username: cleanUser,
     email: cleanEmail || '',
     phone: cleanPhone || undefined,
-    password: cleanPass || undefined,
+    password: hashPassword(rawPass.trim()),
     avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(cleanUser)}`,
     role: 'egoist',
     created_at: new Date().toISOString(),
+    quick_token_hashes: [],
   };
 
+  const quickToken = issueQuickTokenForUser(newUser);
   db.users.push(newUser);
+
+  const shouldAutoLogin = auto_login !== false;
+  let sessionToken: string | undefined;
+  if (shouldAutoLogin) {
+    sessionToken = createSessionForUser(newUser.id);
+    appendCookie(res, req, SESSION_COOKIE_NAME, sessionToken, Math.floor(SESSION_TTL_MS / 1000));
+  }
+
+  saveQuickCookieEntry(res, req, newUser.id, quickToken);
   saveDB();
 
   res.status(201).json({
     success: true,
     user: sanitizeUser(newUser),
-    quick_token: computeQuickToken(newUser),
+    logged_in: shouldAutoLogin,
+    ...(sessionToken ? { session_token: sessionToken } : {}),
   });
 });
 
 app.post('/api/auth/login', (req, res) => {
   const { identifier, email, username, phone, password } = req.body;
   const lookup = (identifier || email || username || phone || '').trim();
-  const inputPass = (password || '').trim();
+  const inputPass = typeof password === 'string' ? password.trim() : '';
 
   if (!lookup) {
     return res.status(400).json({ success: false, message: 'Please enter your username, email, or phone number' });
@@ -558,24 +945,35 @@ app.post('/api/auth/login', (req, res) => {
     });
   }
 
-  // Check password if set on account
-  if (user.password && (!inputPass || user.password !== inputPass)) {
-    return res.status(401).json({ success: false, message: 'Incorrect password. Please try again.' });
+  // Verify password (demo account Isagi_Egoist has no password set for 1-click demo)
+  if (user.password) {
+    if (!inputPass || !verifyPassword(inputPass, user.password)) {
+      return res.status(401).json({ success: false, message: 'Incorrect password. Please try again.' });
+    }
+  } else if (user.id !== 'user-demo-egoist') {
+    return res.status(401).json({ success: false, message: 'Please set or enter a valid password for this account.' });
   }
+
+  const sessionToken = createSessionForUser(user.id);
+  const quickToken = issueQuickTokenForUser(user);
+  saveDB();
+
+  appendCookie(res, req, SESSION_COOKIE_NAME, sessionToken, Math.floor(SESSION_TTL_MS / 1000));
+  saveQuickCookieEntry(res, req, user.id, quickToken);
 
   res.json({
     success: true,
     user: sanitizeUser(user),
-    quick_token: computeQuickToken(user),
+    session_token: sessionToken,
   });
 });
 
 app.post('/api/auth/quick-login', (req, res) => {
-  const { userId, username, quick_token, password } = req.body;
-  const cleanUsername = (username || '').trim();
-  const cleanPassword = (password || '').trim();
+  const { userId, username, password } = req.body;
+  const cleanUsername = typeof username === 'string' ? username.trim() : '';
+  const cleanPassword = typeof password === 'string' ? password.trim() : '';
 
-  let user: User | undefined;
+  let user: ServerUser | undefined;
   if (userId) {
     user = db.users.find((u) => u.id === userId);
   } else if (cleanUsername) {
@@ -597,52 +995,45 @@ app.post('/api/auth/quick-login', (req, res) => {
     });
   }
 
-  // If password is explicitly provided, verify username & password match directly
+  // 1. Direct password verification when password is supplied
   if (cleanPassword) {
-    if (user.password && user.password !== cleanPassword) {
+    if (!user.password || !verifyPassword(cleanPassword, user.password)) {
       return res.status(401).json({
         success: false,
         message: 'Username and password do not line up. Please check your password.',
       });
     }
-    if (!user.password) {
-      return res.status(401).json({
-        success: false,
-        message: 'Password does not match this account.',
-      });
-    }
+    const sessionToken = createSessionForUser(user.id);
+    const quickToken = issueQuickTokenForUser(user);
+    saveDB();
+    appendCookie(res, req, SESSION_COOKIE_NAME, sessionToken, Math.floor(SESSION_TTL_MS / 1000));
+    saveQuickCookieEntry(res, req, user.id, quickToken);
     return res.json({
       success: true,
       user: sanitizeUser(user),
-      quick_token: computeQuickToken(user),
+      session_token: sessionToken,
     });
   }
 
-  // Otherwise verify server-issued quick_token tied to (user.id + username + password)
-  if (!quick_token || typeof quick_token !== 'string') {
+  // 2. HttpOnly quick-token cookie verification
+  const quickEntries = readQuickCookieEntries(req);
+  const matchingEntry = quickEntries.find((e) => e.userId === user!.id);
+  if (!matchingEntry || !verifyQuickTokenMatch(user, matchingEntry.token)) {
     return res.status(401).json({
       success: false,
-      message: 'Quick Login verification requires a matching username and password.',
+      requiresPassword: true,
+      message: `Enter your password for ${user.username} to sign in and re-enable 1-tap Quick Login.`,
     });
   }
 
-  const expectedToken = computeQuickToken(user);
-  const providedBuf = Buffer.from(quick_token, 'utf8');
-  const expectedBuf = Buffer.from(expectedToken, 'utf8');
-  const matches =
-    providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf);
-
-  if (!matches) {
-    return res.status(401).json({
-      success: false,
-      message: 'Username and password do not line up anymore. Please log in with your password.',
-    });
-  }
+  const sessionToken = createSessionForUser(user.id);
+  saveDB();
+  appendCookie(res, req, SESSION_COOKIE_NAME, sessionToken, Math.floor(SESSION_TTL_MS / 1000));
 
   return res.json({
     success: true,
     user: sanitizeUser(user),
-    quick_token: expectedToken,
+    session_token: sessionToken,
   });
 });
 
