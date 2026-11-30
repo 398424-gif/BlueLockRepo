@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
+import { QuickLoginAccount } from '../types.ts';
 import {
   KeyRound,
   UserCheck,
@@ -8,11 +9,11 @@ import {
   Lock,
   User,
   Mail,
-  Phone,
   Eye,
   EyeOff,
-  ArrowRight,
   ShieldCheck,
+  Zap,
+  X,
 } from 'lucide-react';
 
 interface BlueLoginViewProps {
@@ -20,7 +21,7 @@ interface BlueLoginViewProps {
 }
 
 export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) => {
-  const { login, register } = useAuth();
+  const { login, register, quickAccounts, quickLogin, removeQuickAccount } = useAuth();
 
   // User starts directly on the Login page as requested
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
@@ -35,11 +36,65 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
   const [regContact, setRegContact] = useState<string>(''); // email or phone
   const [regPassword, setRegPassword] = useState<string>('');
   const [regConfirmPassword, setRegConfirmPassword] = useState<string>('');
+  const [showRegPassword, setShowRegPassword] = useState<boolean>(false);
 
   // Status & feedback
   const [loading, setLoading] = useState<boolean>(false);
+  const [quickLoadingId, setQuickLoadingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [successMsg, setSuccessMsg] = useState<string>('');
+
+  const handleQuickAccountSignIn = async (account: QuickLoginAccount) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setQuickLoadingId(account.id);
+
+    try {
+      const res = await quickLogin(account);
+      if (res.success) {
+        setSuccessMsg(`Quick Login verified! Welcome back, ${account.username}.`);
+        setTimeout(() => {
+          onLoginSuccess?.();
+        }, 400);
+      } else {
+        setLoginIdentifier(account.username);
+        setErrorMsg(res.message || 'Username and password do not line up. Please log in with your password.');
+      }
+    } catch {
+      setErrorMsg('Connection error. Please try again.');
+    } finally {
+      setQuickLoadingId(null);
+    }
+  };
+
+  const handleVerifiedQuickLogin = async () => {
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const username = loginIdentifier.trim();
+    const password = loginPassword.trim();
+    if (!username || !password) {
+      setErrorMsg('Enter both your username and password so they line up for Quick Login.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await quickLogin({ username, password });
+      if (res.success) {
+        setSuccessMsg(`Credentials lined up! Quick Login unlocked for ${username}.`);
+        setTimeout(() => {
+          onLoginSuccess?.();
+        }, 450);
+      } else {
+        setErrorMsg(res.message || 'Username and password do not line up.');
+      }
+    } catch {
+      setErrorMsg('Connection error. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +104,7 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
     const identifier = loginIdentifier.trim();
     const password = loginPassword.trim();
     if (!identifier) {
-      setErrorMsg('Please enter your username, email, or phone number.');
+      setErrorMsg('Please enter your username.');
       return;
     }
     if (!password) {
@@ -62,7 +117,7 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
     try {
       const res = await login(identifier, password);
       if (res.success) {
-        setSuccessMsg('Login verified! Entering Blue Lock...');
+        setSuccessMsg('Login verified & Quick Login saved! Entering Blue Lock...');
         setTimeout(() => {
           onLoginSuccess?.();
         }, 500);
@@ -90,10 +145,6 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
       setErrorMsg('Please choose a username.');
       return;
     }
-    if (!contact) {
-      setErrorMsg('Please enter your email or phone number.');
-      return;
-    }
     if (!password) {
       setErrorMsg('Please create a password for your account.');
       return;
@@ -109,8 +160,8 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
 
     setLoading(true);
 
-    const isEmail = contact.includes('@');
-    const isPhone = !isEmail;
+    const isEmail = Boolean(contact && contact.includes('@'));
+    const isPhone = Boolean(contact && !isEmail);
 
     try {
       const res = await register({
@@ -121,7 +172,7 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
       });
 
       if (res.success) {
-        setSuccessMsg(`Account created for ${username}! Welcome to Blue Lock.`);
+        setSuccessMsg(`Account created for ${username}! Quick Login is now unlocked for future visits.`);
         setTimeout(() => {
           onLoginSuccess?.();
         }, 600);
@@ -134,6 +185,10 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
       setLoading(false);
     }
   };
+
+  const matchingQuickAccount = quickAccounts.find(
+    (acc) => acc.username.toLowerCase() === loginIdentifier.trim().toLowerCase()
+  );
 
   return (
     <div className="relative min-h-[90vh] flex items-center justify-center py-10 px-4 sm:px-6">
@@ -222,88 +277,186 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
 
         {/* TAB 1: LOGIN */}
         {activeTab === 'login' && (
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider font-heading mb-1.5">
-                Username, Email, or Phone Number
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={loginIdentifier}
-                  onChange={(e) => setLoginIdentifier(e.target.value)}
-                  placeholder="Enter username, email, or phone number..."
-                  className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 font-mono transition-all"
-                  required
-                />
-                <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider font-heading">
-                  Password
-                </label>
-                <span className="text-[11px] text-cyan-400 font-mono">
-                  Required
+          <div className="space-y-5">
+            {/* Quicker Login Section */}
+            <div className="rounded-2xl bg-slate-900/75 border border-cyan-500/25 p-3.5">
+              <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-cyan-400" />
+                  <span className="text-[11px] font-heading font-bold uppercase tracking-wider text-cyan-300">
+                    Quicker Login
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono text-slate-400">
+                  {quickAccounts.length > 0 ? `${quickAccounts.length} Verified` : 'Create Account First'}
                 </span>
               </div>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Enter your password..."
-                  className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-10 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 font-mono transition-all"
-                  required
-                />
-                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
-                  title={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-2 py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black font-heading text-sm uppercase tracking-wider transition-all glow-cyan cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                  <span>Logging in...</span>
-                </>
+              {quickAccounts.length > 0 ? (
+                <div className="space-y-2 max-h-44 overflow-y-auto pr-0.5">
+                  {quickAccounts.map((acc) => (
+                    <div
+                      key={acc.id}
+                      className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-cyan-500/40 transition-all"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-700 flex items-center justify-center font-heading font-black text-xs text-white border border-cyan-400/50 shrink-0">
+                          {acc.username.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-100 truncate">
+                            {acc.username}
+                          </div>
+                          <div className="text-[10px] font-mono text-emerald-400 truncate">
+                            Username & Password Verified
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleQuickAccountSignIn(acc)}
+                          disabled={loading || quickLoadingId !== null}
+                          className="px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-slate-950 border border-cyan-500/40 text-[11px] font-heading font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          {quickLoadingId === acc.id ? (
+                            <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                          ) : (
+                            <Zap className="w-3 h-3" />
+                          )}
+                          <span>Quick Login</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeQuickAccount(acc.id)}
+                          title="Remove from Quick Login"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-900 transition-colors cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               ) : (
-                <>
-                  <KeyRound className="w-4 h-4" />
-                  <span>Log In</span>
-                </>
+                <p className="text-[11px] text-slate-400 font-mono leading-relaxed">
+                  Make an account or log in with a matching username & password to unlock 1-tap Quicker Login here.
+                </p>
               )}
-            </button>
-
-            <div className="text-center pt-2">
-              <p className="text-xs text-slate-400">
-                Don't have an account?{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('register');
-                    setErrorMsg('');
-                  }}
-                  className="text-cyan-400 hover:underline font-bold font-heading uppercase tracking-wide cursor-pointer"
-                >
-                  Create an account
-                </button>
-              </p>
             </div>
-          </form>
+
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <div>
+                <div className="flex justify-between items-center mb-1.5">
+                  <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider font-heading">
+                    Username
+                  </label>
+                  {matchingQuickAccount && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickAccountSignIn(matchingQuickAccount)}
+                      className="text-[10px] font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Zap className="w-3 h-3" /> Saved — Use Quick Login
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <input
+                    type="text"
+                    autoComplete="username"
+                    value={loginIdentifier}
+                    onChange={(e) => setLoginIdentifier(e.target.value)}
+                    placeholder="Enter your username..."
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 font-mono transition-all"
+                    required
+                  />
+                  <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-1.5">
+                  <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider font-heading">
+                    Password
+                  </label>
+                  <span className="text-[11px] text-cyan-400 font-mono">
+                    Required
+                  </span>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Enter your password..."
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-10 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 font-mono transition-all"
+                    required
+                  />
+                  <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <button
+                  type="submit"
+                  disabled={loading || quickLoadingId !== null}
+                  className="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black font-heading text-sm uppercase tracking-wider transition-all glow-cyan cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {loading ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                      <span>Logging in...</span>
+                    </>
+                  ) : (
+                    <>
+                      <KeyRound className="w-4 h-4" />
+                      <span>Log In</span>
+                    </>
+                  )}
+                </button>
+
+                {loginIdentifier.trim() && loginPassword.trim() && !matchingQuickAccount && (
+                  <button
+                    type="button"
+                    onClick={handleVerifiedQuickLogin}
+                    disabled={loading || quickLoadingId !== null}
+                    title="Verify credentials line up and unlock Quick Login"
+                    className="px-4 py-3.5 rounded-xl bg-slate-900 hover:bg-cyan-950/60 border border-cyan-500/40 text-cyan-300 font-bold font-heading text-xs uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Zap className="w-4 h-4 text-cyan-400" />
+                    <span>Quick Login</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="text-center pt-1">
+                <p className="text-xs text-slate-400">
+                  Don't have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('register');
+                      setErrorMsg('');
+                    }}
+                    className="text-cyan-400 hover:underline font-bold font-heading uppercase tracking-wide cursor-pointer"
+                  >
+                    Create an account
+                  </button>
+                </p>
+              </div>
+            </form>
+          </div>
         )}
 
         {/* TAB 2: CREATE ACCOUNT */}
@@ -316,6 +469,7 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
               <div className="relative">
                 <input
                   type="text"
+                  autoComplete="username"
                   value={regUsername}
                   onChange={(e) => setRegUsername(e.target.value)}
                   placeholder="Choose a username..."
@@ -327,17 +481,21 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider font-heading mb-1.5">
-                Email Address or Phone Number
-              </label>
+              <div className="flex justify-between items-center mb-1.5">
+                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider font-heading">
+                  Email or Phone Number
+                </label>
+                <span className="text-[11px] text-slate-400 font-mono">
+                  Optional
+                </span>
+              </div>
               <div className="relative">
                 <input
                   type="text"
                   value={regContact}
                   onChange={(e) => setRegContact(e.target.value)}
-                  placeholder="user@example.com or +1 555-0199"
+                  placeholder="Optional: user@example.com or phone"
                   className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 font-mono transition-all"
-                  required
                 />
                 <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
@@ -349,30 +507,58 @@ export const BlueLoginView: React.FC<BlueLoginViewProps> = ({ onLoginSuccess }) 
               </label>
               <div className="relative">
                 <input
-                  type="password"
+                  type={showRegPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="Create your password..."
-                  className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 font-mono transition-all"
+                  placeholder="Create your password (min 4 chars)..."
+                  className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-10 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 font-mono transition-all"
+                  required
                 />
                 <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <button
+                  type="button"
+                  onClick={() => setShowRegPassword(!showRegPassword)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
+                  title={showRegPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showRegPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider font-heading mb-1.5">
-                Confirm Password
-              </label>
+              <div className="flex justify-between items-center mb-1.5">
+                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider font-heading">
+                  Confirm Password
+                </label>
+                {regConfirmPassword && (
+                  <span
+                    className={`text-[10px] font-mono ${
+                      regPassword === regConfirmPassword ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {regPassword === regConfirmPassword ? 'Passwords match' : 'Passwords do not match'}
+                  </span>
+                )}
+              </div>
               <div className="relative">
                 <input
-                  type="password"
+                  type={showRegPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
                   value={regConfirmPassword}
                   onChange={(e) => setRegConfirmPassword(e.target.value)}
                   placeholder="Confirm your password..."
                   className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 font-mono transition-all"
+                  required
                 />
                 <ShieldCheck className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-500/20 text-[11px] font-mono text-cyan-300/90 flex items-center gap-2">
+              <Zap className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>Quicker Login unlocks automatically once your account credentials are verified.</span>
             </div>
 
             <button

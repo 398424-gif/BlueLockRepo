@@ -1,4 +1,4 @@
-import { Player, PlayerPosition, RankTier, EyeType } from '../types.ts';
+import { Player, PlayerPosition, RankTier, EyeType, PlayerStats } from '../types.ts';
 
 interface CompactPlayerDef {
   id: string;
@@ -15,6 +15,7 @@ interface CompactPlayerDef {
   quote: string;
   jersey?: number;
   spoiler?: boolean;
+  stats?: Partial<PlayerStats>;
 }
 
 const COMPACT_PLAYERS: CompactPlayerDef[] = [
@@ -32,6 +33,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#eab308',
     quote: 'Don’t underestimate my sexy football! I’ll crush anyone who gets near the ball!',
     jersey: 22,
+    stats: { offense: 76, shoot: 71, dribble: 78, pass: 80, defense: 92, speed: 83, adaptability: 83 },
   },
   {
     id: 'gin-gagamaru',
@@ -40,13 +42,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'Bastard München',
     pos: 'GK',
     rank: 'S',
-    ovr: 89,
+    ovr: 90,
     eye: 'None',
     weapon: 'Beast Reflexes & Acrobatic Saves',
     desc: 'Wild mountain-born flexibility and split-second reaction speed turning impossible shots into routine stops.',
     color: '#94a3b8',
     quote: 'As long as my body reaches it before the ball crosses the line, it’s my save.',
     jersey: 1,
+    stats: { offense: 73, shoot: 71, dribble: 70, pass: 78, defense: 100, speed: 94, adaptability: 92 },
   },
   {
     id: 'gurimu-igarashi',
@@ -62,6 +65,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#22c55e',
     quote: 'Namusan! Anything to survive on the pitch—drawing fouls is my weapon!',
     jersey: 17,
+    stats: { offense: 68, shoot: 64, dribble: 69, pass: 71, defense: 75, speed: 73, adaptability: 83 },
   },
   {
     id: 'asahi-naruhaya',
@@ -77,6 +81,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#f59e0b',
     quote: 'If you have no physical gift, you have to win in the space nobody is watching.',
     jersey: 3,
+    stats: { offense: 79, shoot: 68, dribble: 74, pass: 71, defense: 60, speed: 81, adaptability: 78 },
   },
   {
     id: 'wataru-kuon',
@@ -92,6 +97,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#64748b',
     quote: 'Winning is all that matters when only one person survives.',
     jersey: 5,
+    stats: { speed: 77 },
   },
   {
     id: 'yudai-imamura',
@@ -107,6 +113,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#a855f7',
     quote: 'Soccer is like romance—you have to read the tempo and strike at the right beat.',
     jersey: 7,
+    stats: { speed: 79 },
   },
   {
     id: 'okuhito-iemon',
@@ -137,6 +144,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#facc15',
     quote: 'Football is played by eleven people together—nobody wins all on their own.',
     jersey: 9,
+    stats: { offense: 83, shoot: 82, dribble: 81, pass: 80, defense: 68, speed: 82, adaptability: 78 },
   },
   {
     id: 'ikki-niko',
@@ -152,6 +160,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#06b6d4',
     quote: 'Crushing strikers is even more fun than scoring goals myself.',
     jersey: 25,
+    stats: { offense: 73, shoot: 66, dribble: 78, pass: 87, defense: 95, speed: 80, adaptability: 96 },
   },
   {
     id: 'hibiki-okawa',
@@ -205,13 +214,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'Paris X Gen (PXG)',
     pos: 'RW',
     rank: 'A',
-    ovr: 86,
+    ovr: 87,
     eye: 'None',
     weapon: 'Explosive Acceleration & Left-Foot Cannon',
     desc: 'Unmatched 0-to-100m burst speed paired with a bending left-footed strike from the right flank.',
     color: '#38bdf8',
     quote: 'Velocity isn’t about top speed—it’s about hitting max speed before anyone else blinks!',
     jersey: 11,
+    stats: { offense: 87, shoot: 90, dribble: 82, pass: 72, defense: 71, speed: 102, adaptability: 73 },
   },
   {
     id: 'blue-lock-man',
@@ -242,6 +252,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#a855f7',
     quote: 'Osha! Only the most glamorous aerial clearances belong on my highlight reel.',
     jersey: 2,
+    stats: { offense: 75, shoot: 71, dribble: 73, pass: 79, defense: 97, speed: 83, adaptability: 85 },
   },
   {
     id: 'aoshi-tokimitsu',
@@ -257,6 +268,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#22c55e',
     quote: 'I-I’m sorry, I’m gonna lose if I don’t tackle you right now!!',
     jersey: 23,
+    stats: { offense: 82, shoot: 77, dribble: 81, pass: 76, defense: 91, speed: 91, adaptability: 72 },
   },
   {
     id: 'leonardo-luna',
@@ -265,13 +277,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'World Five',
     pos: 'ST',
     rank: 'S+',
-    ovr: 96,
+    ovr: 100,
     eye: 'None',
     weapon: 'Royale Scissor Feint & Sharp Acceleration',
     desc: 'Real Madrid’s handsome ace who slices through teenage defenders with effortless upper-body feints.',
     color: '#a3e635',
     quote: 'You Japanese kids really are polite—opening the lane for me like that.',
     jersey: 10,
+    stats: { offense: 102, shoot: 100, dribble: 105, pass: 96, defense: 76, speed: 102, adaptability: 98 },
   },
   {
     id: 'adam-blake',
@@ -280,13 +293,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'World Five',
     pos: 'ST',
     rank: 'S+',
-    ovr: 95,
+    ovr: 99,
     eye: 'None',
     weapon: 'Premier League Physical Dominance',
     desc: 'Top scorer of England leveraging brute chest strength and lethal volley power.',
     color: '#ec4899',
     quote: 'You can’t stop a Premier League body with flimsy Japanese tackles.',
     jersey: 9,
+    stats: { offense: 103, shoot: 104, dribble: 94, pass: 89, defense: 82, speed: 98, adaptability: 96 },
   },
   {
     id: 'dada-silva',
@@ -295,13 +309,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'World Five',
     pos: 'ST',
     rank: 'S+',
-    ovr: 95,
+    ovr: 96,
     eye: 'None',
     weapon: 'Heavy Tank Header & Explosive Leap',
     desc: 'Towering Brazilian powerhouse crushing center-backs in mid-air.',
     color: '#f59e0b',
     quote: 'Too light! Bring a real defender if you want to challenge my airspace!',
     jersey: 11,
+    stats: { offense: 99, shoot: 98, dribble: 89, pass: 85, defense: 85, speed: 95, adaptability: 93 },
   },
   {
     id: 'pablo-cavasoz',
@@ -310,13 +325,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'World Five',
     pos: 'CAM',
     rank: 'S+',
-    ovr: 95,
+    ovr: 98,
     eye: 'Metavision',
     weapon: 'Freckled Free-Kick Maestro & Vision',
     desc: 'Argentine prodigy bending millimeter-perfect passes and dead-ball strikes.',
     color: '#38bdf8',
     quote: 'Watch closely—this is the gap between local prodigies and the world stage.',
     jersey: 7,
+    stats: { offense: 98, shoot: 97, dribble: 101, pass: 104, defense: 78, speed: 95, adaptability: 101 },
   },
   {
     id: 'nijiro-nanase',
@@ -332,6 +348,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#94a3b8',
     quote: 'I’ll become the left-and-right blade that keeps me alive in P×G!',
     jersey: 3,
+    stats: { offense: 79, shoot: 76, dribble: 81, pass: 87, defense: 78, speed: 81, adaptability: 85 },
   },
   {
     id: 'jin-kiyora',
@@ -347,6 +364,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#818cf8',
     quote: 'I always side with the underdog on the borderline—that’s where victory swings.',
     jersey: 21,
+    stats: { offense: 83, shoot: 80, dribble: 89, pass: 90, defense: 82, speed: 86, adaptability: 87 },
   },
   {
     id: 'haruhiko-yuzu',
@@ -377,6 +395,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#cbd5e1',
     quote: 'Your destiny on this pitch was already written in my data.',
     jersey: 18,
+    stats: { pass: 85, dribble: 84, adaptability: 88 },
   },
   {
     id: 'kairu-saramadara',
@@ -422,6 +441,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#facc15',
     quote: 'They call me Aomori’s Messi—watch me carve up the flank!',
     jersey: 19,
+    stats: { dribble: 86, speed: 84 },
   },
   {
     id: 'akira-endoji',
@@ -497,6 +517,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#64748b',
     quote: 'Nobody jumps higher than me inside the box.',
     jersey: 32,
+    stats: { offense: 68, shoot: 65, dribble: 68, pass: 75, defense: 89, speed: 73, adaptability: 80 },
   },
   {
     id: 'kyohei-shiguma',
@@ -512,6 +533,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#78716c',
     quote: 'Try pushing me off the ball—I dare you.',
     jersey: 33,
+    stats: { offense: 81, shoot: 80, dribble: 70, pass: 68, defense: 70, speed: 72, adaptability: 76 },
   },
   {
     id: 'aiki-himizu',
@@ -527,6 +549,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#94a3b8',
     quote: 'Shh... your eyes already gave away where you’re going to pass.',
     jersey: 34,
+    stats: { defense: 83, adaptability: 86 },
   },
   {
     id: 'shuto-sendo',
@@ -542,6 +565,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#f43f5e',
     quote: 'I’ll score the winning goal and marry a Hollywood actress!',
     jersey: 11,
+    stats: { offense: 89, shoot: 89, dribble: 83, pass: 80, defense: 73, speed: 86, adaptability: 87 },
   },
   {
     id: 'kazuma-niou',
@@ -557,6 +581,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#64748b',
     quote: 'Once my jaws clamp onto an attacker, they aren’t breathing.',
     jersey: 3,
+    stats: { offense: 70, shoot: 67, dribble: 72, pass: 78, defense: 91, speed: 81, adaptability: 84 },
   },
   {
     id: 'miroku-darai',
@@ -572,6 +597,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#ef4444',
     quote: 'Your shadow moves before your feet do.',
     jersey: 5,
+    stats: { offense: 76, shoot: 69, dribble: 81, pass: 84, defense: 90, speed: 86, adaptability: 87 },
   },
   {
     id: 'teppei-neru',
@@ -587,6 +613,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#cbd5e1',
     quote: 'Too slow! My first step beats your sprint!',
     jersey: 4,
+    stats: { offense: 77, shoot: 69, dribble: 81, pass: 82, defense: 86, speed: 93, adaptability: 83 },
   },
   {
     id: 'haru-hayate',
@@ -670,13 +697,14 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     team: 'Bastard München',
     pos: 'CAM',
     rank: 'S+',
-    ovr: 94,
+    ovr: 96,
     eye: 'Metavision',
     weapon: 'Spatial Metavision & Two-Gun Direct Volley',
     desc: 'Awakened form scanning every off-ball movement simultaneously to devour the entire pitch.',
     color: '#06b6d4',
     quote: 'I’ve grasped it—this omniscient vision is how I’ll devour the world!',
     jersey: 11,
+    stats: { offense: 99, shoot: 94, dribble: 80, pass: 94, defense: 84, speed: 85, adaptability: 107 },
   },
   {
     id: 'benedict-grim',
@@ -692,6 +720,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#a855f7',
     quote: 'My body is a stage—and every dribble is pure tragedy for defenders.',
     jersey: 18,
+    stats: { offense: 87, shoot: 82, dribble: 89, pass: 86, defense: 70, speed: 88, adaptability: 83 },
   },
   {
     id: 'erik-gesner',
@@ -782,6 +811,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     color: '#38bdf8',
     quote: 'Show me a creativity that breaks my medical diagnosis of your play.',
     jersey: 9,
+    stats: { offense: 91, shoot: 89, dribble: 85, pass: 88, defense: 78, speed: 88, adaptability: 95 },
   },
   {
     id: 'swift-manshine',
@@ -933,6 +963,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Boring! Make a run that surprises even me, or I won’t pass!',
     jersey: 6,
     spoiler: true,
+    stats: { offense: 93, shoot: 84, dribble: 95, pass: 106, defense: 78, speed: 90, adaptability: 101 },
   },
   {
     id: 'teddy-knight',
@@ -949,6 +980,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Football looks so simple once you see the rainbow path.',
     jersey: 11,
     spoiler: true,
+    stats: { offense: 98, shoot: 92, dribble: 97, pass: 95, defense: 77, speed: 101, adaptability: 99 },
   },
   {
     id: 'bunny-iglesias',
@@ -965,6 +997,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Up in the air, the sky belongs solely to me.',
     jersey: 19,
     spoiler: true,
+    stats: { offense: 100, shoot: 103, dribble: 91, pass: 85, defense: 80, speed: 95, adaptability: 97 },
   },
   {
     id: 'innocent-onazi',
@@ -981,6 +1014,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'We conquered Africa together—nothing can break our bond on the pitch!',
     jersey: 9,
     spoiler: true,
+    stats: { offense: 94, shoot: 94, dribble: 87, pass: 79, defense: 74, speed: 99, adaptability: 89 },
   },
   {
     id: 'godwin-kuso',
@@ -997,6 +1031,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Read the spaces, trust our brothers, and strike as one.',
     jersey: 10,
     spoiler: true,
+    stats: { offense: 86, shoot: 80, dribble: 86, pass: 92, defense: 76, speed: 85, adaptability: 93 },
   },
   {
     id: 'bello-nigeria',
@@ -1013,6 +1048,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Try catching my rhythm once I hit top gear!',
     jersey: 11,
     spoiler: true,
+    stats: { dribble: 91, speed: 92, shoot: 83 },
   },
   {
     id: 'oboabona-nigeria',
@@ -1029,6 +1065,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Any high cross into the box is mine!',
     jersey: 8,
     spoiler: true,
+    stats: { offense: 87, shoot: 87, dribble: 78, speed: 81 },
   },
   {
     id: 'camus-france',
@@ -1061,6 +1098,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Everything on the world stage bends to true tactical brilliance.',
     jersey: 9,
     spoiler: true,
+    stats: { offense: 94, shoot: 87, dribble: 95, pass: 103, defense: 91, speed: 91, adaptability: 101 },
   },
   {
     id: 'hermes-france',
@@ -1124,6 +1162,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'I’ll leap past everyone standing between me and Japan’s jersey!',
     jersey: 7,
     spoiler: true,
+    stats: { offense: 92, shoot: 92, dribble: 85, pass: 78, defense: 72, speed: 93, adaptability: 87 },
   },
   {
     id: 'shigeo-mizuki',
@@ -1140,6 +1179,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Even if crosses are taboo, I’ll outlast everyone on this pitch.',
     jersey: 14,
     spoiler: true,
+    stats: { pass: 85, speed: 86 },
   },
   {
     id: 'nagi-side-b',
@@ -1156,6 +1196,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'I’m not waiting for a miracle anymore—I’ll carve my own fire.',
     jersey: 11,
     spoiler: true,
+    stats: { offense: 96, shoot: 99, dribble: 89, pass: 83, defense: 72, speed: 86, adaptability: 89 },
   },
   {
     id: 'goodman-england',
@@ -1204,6 +1245,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Unity beats raw ego when every pass moves as one.',
     jersey: 10,
     spoiler: true,
+    stats: { offense: 89, shoot: 84, dribble: 90, pass: 96, defense: 79, speed: 88, adaptability: 96 },
   },
   {
     id: 'niang-england',
@@ -1236,6 +1278,7 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'Feed me inside the box and watch the net tear open.',
     jersey: 9,
     spoiler: true,
+    stats: { offense: 91, shoot: 92, dribble: 83, pass: 79, defense: 72, speed: 87, adaptability: 87 },
   },
   {
     id: 'skelton-england',
@@ -1284,11 +1327,128 @@ const COMPACT_PLAYERS: CompactPlayerDef[] = [
     quote: 'I see every greedy little feint you’re thinking of trying.',
     jersey: 13,
     spoiler: true,
+    stats: { offense: 80, shoot: 74, dribble: 83, pass: 88, defense: 93, speed: 85, adaptability: 92 },
   },
 ];
 
+const clampStat = (val: number): number => Math.max(50, Math.min(110, Math.round(val)));
+
+function computePositionStats(
+  pos: PlayerPosition,
+  ovr: number,
+  eye: EyeType,
+  overrides?: Partial<PlayerStats>
+): PlayerStats {
+  const base = Math.max(68, Math.min(99, ovr));
+  const eyeBonus = eye !== 'None' ? 5 : 0;
+
+  let defaults: PlayerStats;
+  switch (pos) {
+    case 'GK':
+      defaults = {
+        offense: base - 18,
+        shoot: base - 22,
+        dribble: base - 18,
+        pass: base - 6,
+        defense: base + 6,
+        speed: base - 6,
+        adaptability: base + eyeBonus,
+      };
+      break;
+    case 'CB':
+      defaults = {
+        offense: base - 13,
+        shoot: base - 16,
+        dribble: base - 8,
+        pass: base - 2,
+        defense: base + 6,
+        speed: base - 2,
+        adaptability: base + (eye !== 'None' ? 5 : 1),
+      };
+      break;
+    case 'RB':
+    case 'LB':
+      defaults = {
+        offense: base - 4,
+        shoot: base - 11,
+        dribble: base + 1,
+        pass: base + 1,
+        defense: base + 2,
+        speed: base + 4,
+        adaptability: base + eyeBonus,
+      };
+      break;
+    case 'CDM':
+      defaults = {
+        offense: base - 6,
+        shoot: base - 10,
+        dribble: base - 2,
+        pass: base + 2,
+        defense: base + 5,
+        speed: base - 2,
+        adaptability: base + (eye !== 'None' ? 5 : 2),
+      };
+      break;
+    case 'CM':
+      defaults = {
+        offense: base - 2,
+        shoot: base - 7,
+        dribble: base + 1,
+        pass: base + 4,
+        defense: base - 1,
+        speed: base - 1,
+        adaptability: base + (eye !== 'None' ? 5 : 1),
+      };
+      break;
+    case 'CAM':
+      defaults = {
+        offense: base + 1,
+        shoot: base - 5,
+        dribble: base + 3,
+        pass: base + 6,
+        defense: base - 10,
+        speed: base,
+        adaptability: base + (eye !== 'None' ? 6 : 2),
+      };
+      break;
+    case 'RW':
+    case 'LW':
+      defaults = {
+        offense: base + 2,
+        shoot: base - 2,
+        dribble: base + 3,
+        pass: base - 2,
+        defense: base - 14,
+        speed: base + 5,
+        adaptability: base + (eye !== 'None' ? 5 : -1),
+      };
+      break;
+    case 'ST':
+    default:
+      defaults = {
+        offense: base + 3,
+        shoot: base + 4,
+        dribble: base - 3,
+        pass: base - 7,
+        defense: base - 16,
+        speed: base,
+        adaptability: base + eyeBonus,
+      };
+      break;
+  }
+
+  return {
+    offense: clampStat(overrides?.offense ?? defaults.offense),
+    shoot: clampStat(overrides?.shoot ?? defaults.shoot),
+    dribble: clampStat(overrides?.dribble ?? defaults.dribble),
+    pass: clampStat(overrides?.pass ?? defaults.pass),
+    defense: clampStat(overrides?.defense ?? defaults.defense),
+    speed: clampStat(overrides?.speed ?? defaults.speed),
+    adaptability: clampStat(overrides?.adaptability ?? defaults.adaptability),
+  };
+}
+
 export const ADDITIONAL_PLAYERS_SEED: Player[] = COMPACT_PLAYERS.map((c) => {
-  const base = Math.max(68, Math.min(96, c.ovr));
   return {
     id: c.id,
     name: c.name,
@@ -1300,15 +1460,7 @@ export const ADDITIONAL_PLAYERS_SEED: Player[] = COMPACT_PLAYERS.map((c) => {
     primary_eye_type: c.eye,
     primary_weapon: c.weapon,
     weapon_description: c.desc,
-    stats: {
-      offense: Math.min(99, base + (c.pos === 'ST' || c.pos === 'RW' || c.pos === 'LW' ? 3 : -2)),
-      shoot: Math.min(99, base + (c.pos === 'ST' ? 4 : -4)),
-      dribble: Math.min(99, base + (c.pos === 'RW' || c.pos === 'LW' || c.pos === 'CAM' ? 2 : -3)),
-      pass: Math.min(99, base + (c.pos === 'CAM' || c.pos === 'CM' ? 4 : -3)),
-      defense: Math.min(99, c.pos === 'CB' || c.pos === 'CDM' || c.pos === 'GK' ? base + 4 : Math.max(55, base - 14)),
-      speed: Math.min(99, base + (c.pos === 'RW' || c.pos === 'LW' || c.pos === 'RB' || c.pos === 'LB' ? 3 : -1)),
-      adaptability: Math.min(99, base + (c.eye !== 'None' ? 5 : 0)),
-    },
+    stats: computePositionStats(c.pos, c.ovr, c.eye, c.stats),
     stats_awakened: null,
     zero_state_description: `Flow Peak: Unleashes ${c.weapon} at maximum intensity under high-stakes elimination pressure.`,
     portrait: `/portraits/${c.id}.png`,

@@ -14,6 +14,7 @@ import { PlayerDetailView } from './views/PlayerDetailView.tsx';
 import { EgoDuelView } from './views/EgoDuelView.tsx';
 import { SquadBuilderView } from './views/SquadBuilderView.tsx';
 import { PublicTierListView } from './views/PublicTierListView.tsx';
+import { MangaHubView } from './views/MangaHubView.tsx';
 import { Player, UserTierList, SiteConfig } from './types.ts';
 import { api } from './services/api.ts';
 import { PLAYERS_SEED, INITIAL_SITE_CONFIG, INITIAL_PUBLIC_TIER_LISTS } from './data/seedData.ts';
@@ -41,6 +42,7 @@ function AppContent() {
   const [compareP2, setCompareP2] = useState<string>('michael-kaiser');
   const [activeTierListId, setActiveTierListId] = useState<string | null>(null);
   const [builderTab, setBuilderTab] = useState<'lineup' | 'tierlist' | 'saved'>('lineup');
+  const [mangaChapter, setMangaChapter] = useState<number | undefined>(undefined);
 
   // Global Data State
   const [players, setPlayers] = useState<Player[]>(PLAYERS_SEED);
@@ -103,8 +105,13 @@ function AppContent() {
       setCurrentView('tier-list-view');
     } else if (viewParam) {
       const tabParam = params.get('tab');
+      const chParam = params.get('ch');
       if (viewParam === 'builder' && (tabParam === 'lineup' || tabParam === 'tierlist' || tabParam === 'saved')) {
         setBuilderTab(tabParam);
+      }
+      if (viewParam === 'manga' && chParam) {
+        const parsedCh = parseInt(chParam, 10);
+        if (!Number.isNaN(parsedCh)) setMangaChapter(parsedCh);
       }
       setCurrentView(viewParam);
     }
@@ -134,6 +141,16 @@ function AppContent() {
       url.searchParams.set('view', 'builder');
       if (params?.tab) url.searchParams.set('tab', params.tab);
       else url.searchParams.delete('tab');
+    } else if (view === 'manga') {
+      url.searchParams.set('view', 'manga');
+      if (params?.ch) {
+        const parsedCh = parseInt(params.ch, 10);
+        setMangaChapter(!Number.isNaN(parsedCh) ? parsedCh : undefined);
+        url.searchParams.set('ch', params.ch);
+      } else {
+        setMangaChapter(undefined);
+        url.searchParams.delete('ch');
+      }
     } else {
       url.searchParams.set('view', view);
     }
@@ -260,6 +277,14 @@ function AppContent() {
                     tierListId={activeTierListId}
                     players={players}
                     onBack={() => handleNavigate('home')}
+                    onSelectPlayer={handleSelectPlayer}
+                  />
+                )}
+
+                {currentView === 'manga' && (
+                  <MangaHubView
+                    players={players}
+                    initialChapter={mangaChapter}
                     onSelectPlayer={handleSelectPlayer}
                   />
                 )}

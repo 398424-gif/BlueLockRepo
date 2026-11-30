@@ -221,7 +221,7 @@ export const EgoDuelView: React.FC<EgoDuelViewProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-black font-heading text-slate-100">
+                <span className={`text-2xl font-black font-heading ${player1.overall_rating > 99 ? 'text-amber-400 text-glow-gold' : 'text-slate-100'}`}>
                   {player1.overall_rating}
                 </span>
                 <span className="text-[10px] font-mono text-cyan-400 font-bold">OVR</span>
@@ -265,7 +265,7 @@ export const EgoDuelView: React.FC<EgoDuelViewProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-black font-heading text-slate-100">
+                <span className={`text-2xl font-black font-heading ${player2.overall_rating > 99 ? 'text-amber-400 text-glow-gold' : 'text-slate-100'}`}>
                   {player2.overall_rating}
                 </span>
                 <span className="text-[10px] font-mono text-rose-400 font-bold">OVR</span>

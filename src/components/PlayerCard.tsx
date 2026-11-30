@@ -108,10 +108,21 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
 
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-black font-heading text-slate-100 group-hover:text-cyan-400 transition-colors">
+              <span
+                className={`text-3xl font-black font-heading transition-colors ${
+                  player.overall_rating > 99
+                    ? 'text-amber-400 text-glow-gold'
+                    : 'text-slate-100 group-hover:text-cyan-400'
+                }`}
+              >
                 {player.overall_rating}
               </span>
               <span className="text-[10px] uppercase font-mono text-slate-500 font-bold">OVR</span>
+              {player.overall_rating > 99 && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-[9px] font-mono font-black text-amber-300">
+                  PRO EX
+                </span>
+              )}
             </div>
             <h4 className="text-base font-bold font-heading text-slate-100 truncate group-hover:text-cyan-300 transition-colors">
               {displayName}

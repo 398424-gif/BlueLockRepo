@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { SiteConfig } from '../types.ts';
 import { api } from '../services/api.ts';
-import { Clock, Calendar, AlertCircle, Edit2, Check, X, Sparkles } from 'lucide-react';
+import { Clock, Calendar, Edit2, Check, X, Sparkles, BookOpen } from 'lucide-react';
 
 interface ChapterCountdownProps {
   initialConfig?: SiteConfig;
+  onReadChapter?: (chapterNumber: number) => void;
 }
 
-export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfig }) => {
+export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfig, onReadChapter }) => {
   const [config, setConfig] = useState<SiteConfig | null>(initialConfig || null);
   const [timeLeft, setTimeLeft] = useState<{ days: number; hours: number; minutes: number; seconds: number; isPast: boolean }>({
     days: 0,
@@ -18,8 +19,9 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
   });
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [editDate, setEditDate] = useState<string>('');
-  const [editChapter, setEditChapter] = useState<number>(312);
+  const [editChapter, setEditChapter] = useState<number>(370);
   const [editArc, setEditArc] = useState<string>('');
+  const [saveError, setSaveError] = useState<string>('');
 
   useEffect(() => {
     let mounted = true;
@@ -47,7 +49,7 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
 
     const calculateTime = () => {
       const target = new Date(config.next_chapter_release).getTime();
-      const now = new Date().getTime();
+      const now = Date.now();
       const difference = target - now;
 
       if (difference <= 0) {
@@ -70,29 +72,37 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
 
   const handleSaveConfig = async () => {
     if (!editDate) return;
+    setSaveError('');
     try {
       const updated = await api.updateSiteConfig({
         next_chapter_release: new Date(editDate).toISOString(),
         chapter_number: editChapter,
+        current_chapter: Math.max(1, editChapter - 1),
         arc_name: editArc,
       });
       setConfig(updated);
       setIsEditing(false);
     } catch {
-      alert('Failed to update countdown date');
+      setSaveError('Failed to save target date.');
     }
   };
+
+  const nextChapter = config?.chapter_number || 370;
+  const currentChapter = config?.current_chapter || Math.max(1, nextChapter - 1);
 
   return (
     <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 border border-cyan-500/30 p-5 md:p-6 shadow-xl">
       <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950 border border-cyan-500/40 text-cyan-300 text-xs font-mono font-bold tracking-wider uppercase">
               <Clock className="w-3.5 h-3.5 text-cyan-400" />
               LIVE MANGA RADAR
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono font-bold">
+              NOW OUT: CH. {currentChapter}
             </span>
             <span className="text-xs text-slate-400 font-mono">
               Weekly Shonen Magazine
@@ -100,18 +110,30 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
           </div>
 
           <h3 className="text-xl md:text-2xl font-bold font-heading text-slate-100 flex items-center gap-2">
-            CHAPTER {config?.chapter_number || 312} AIR DROP COUNTDOWN
+            CHAPTER {nextChapter} AIR DROP COUNTDOWN
             <button
               onClick={() => setIsEditing(!isEditing)}
-              className="p-1 text-slate-500 hover:text-cyan-400 transition-colors"
+              className="p-1 text-slate-500 hover:text-cyan-400 transition-colors cursor-pointer"
               title="Adjust release target date"
             >
               <Edit2 className="w-3.5 h-3.5" />
             </button>
           </h3>
-          <p className="text-xs text-slate-400 mt-1 max-w-xl">
-            {config?.arc_name || 'Neo Egoist League: Bastard München vs PXG'} — {config?.announcement || 'Target synchronized from site_config database.'}
+          <p className="text-xs text-slate-400 max-w-xl">
+            {config?.arc_name || 'U-20 World Cup: Blue Lock Japan World Stage'} — {config?.announcement || 'Chapter 369 is live now!'}
           </p>
+
+          {onReadChapter && (
+            <div className="pt-1.5">
+              <button
+                onClick={() => onReadChapter(currentChapter)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-slate-950 border border-cyan-500/40 text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Read Chapter {currentChapter} Online
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Live Counter Display */}
@@ -119,7 +141,7 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
           <div className="flex items-center gap-3 px-5 py-3 rounded-xl bg-emerald-950/60 border border-emerald-500/50 text-emerald-300">
             <Sparkles className="w-6 h-6 text-emerald-400 animate-pulse" />
             <div>
-              <div className="text-sm font-bold font-heading uppercase">CHAPTER IS LIVE!</div>
+              <div className="text-sm font-bold font-heading uppercase">CHAPTER {nextChapter} IS LIVE!</div>
               <div className="text-xs text-emerald-400/80">Available now in official weekly publications.</div>
             </div>
           </div>
@@ -178,7 +200,7 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
               />
             </div>
             <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Chapter #</label>
+              <label className="text-[11px] text-slate-400 block mb-1">Next Chapter #</label>
               <input
                 type="number"
                 value={editChapter}
@@ -196,16 +218,19 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
               />
             </div>
           </div>
+          {saveError && (
+            <p className="text-xs text-rose-400 font-mono mt-2">{saveError}</p>
+          )}
           <div className="flex justify-end gap-2 mt-3">
             <button
               onClick={() => setIsEditing(false)}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs flex items-center gap-1 font-mono"
+              className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs flex items-center gap-1 font-mono cursor-pointer"
             >
               <X className="w-3.5 h-3.5" /> Cancel
             </button>
             <button
               onClick={handleSaveConfig}
-              className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1 font-mono"
+              className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1 font-mono cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" /> Save Target
             </button>

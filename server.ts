@@ -1,11 +1,12 @@
 import express from 'express';
 import { createServer } from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { PLAYERS_SEED, INITIAL_SITE_CONFIG, INITIAL_PUBLIC_TIER_LISTS, INITIAL_USER_LINEUPS } from './src/data/seedData.ts';
-import { Player, UserNote, UserLineup, UserTierList, SiteConfig, User, UserLike } from './src/types.ts';
+import { Player, UserNote, UserLineup, UserTierList, SiteConfig, User, UserLike, MangaProgress } from './src/types.ts';
 
 dotenv.config();
 
@@ -17,6 +18,17 @@ const httpServer = createServer(app);
 const port = parseInt(process.env.PORT || '5000', 10);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
+const QUICK_AUTH_SECRET = process.env.QUICK_AUTH_SECRET || 'bluelock-egoist-quick-auth-v1';
+
+function computeQuickToken(user: User): string {
+  const payload = `${user.id}:${user.username.toLowerCase()}:${user.password || ''}`;
+  return crypto.createHmac('sha256', QUICK_AUTH_SECRET).update(payload).digest('hex');
+}
+
+function sanitizeUser(user: User) {
+  const { password: _, ...safeUser } = user;
+  return safeUser;
+}
 
 app.use(express.json());
 
@@ -29,6 +41,7 @@ interface DBState {
   config: SiteConfig;
   users: User[];
   likes: UserLike[];
+  mangaProgress: MangaProgress[];
 }
 
 function initDB(): DBState {
@@ -57,12 +70,17 @@ function initDB(): DBState {
         };
       });
 
+      const storedConfig = parsed.config;
+      const shouldUpgradeConfig =
+        !storedConfig ||
+        (storedConfig.chapter_number || 0) < INITIAL_SITE_CONFIG.chapter_number;
+
       const hydratedState: DBState = {
         players: mergedPlayers.length ? mergedPlayers : PLAYERS_SEED,
         notes: parsed.notes || [],
         lineups: parsed.lineups || INITIAL_USER_LINEUPS,
         tierLists: parsed.tierLists || INITIAL_PUBLIC_TIER_LISTS,
-        config: parsed.config || INITIAL_SITE_CONFIG,
+        config: shouldUpgradeConfig ? INITIAL_SITE_CONFIG : storedConfig,
         users: parsed.users?.length
           ? parsed.users
           : [
@@ -76,6 +94,7 @@ function initDB(): DBState {
               },
             ],
         likes: parsed.likes || [],
+        mangaProgress: parsed.mangaProgress || [],
       };
       saveDB(hydratedState);
       return hydratedState;
@@ -122,6 +141,7 @@ function initDB(): DBState {
     likes: [
       { user_id: 'user-demo-egoist', target_id: 'isagi-yoichi', target_type: 'player' },
     ],
+    mangaProgress: [],
   };
 
   saveDB(initial);
@@ -401,14 +421,51 @@ app.get('/api/config', (_req, res) => {
 });
 
 app.put('/api/config', (req, res) => {
-  const { next_chapter_release, chapter_number, arc_name, announcement } = req.body;
+  const { next_chapter_release, chapter_number, current_chapter, arc_name, announcement } = req.body;
   if (next_chapter_release) db.config.next_chapter_release = next_chapter_release;
   if (chapter_number) db.config.chapter_number = Number(chapter_number);
+  if (current_chapter) db.config.current_chapter = Number(current_chapter);
   if (arc_name) db.config.arc_name = arc_name;
   if (announcement !== undefined) db.config.announcement = announcement;
 
   saveDB();
   res.json({ success: true, data: db.config });
+});
+
+// 5b. Manga Reading Progress
+app.get('/api/manga-progress', (req, res) => {
+  const userId = (req.query.user_id as string) || (req.headers['x-user-id'] as string) || 'guest';
+  const entry = (db.mangaProgress || []).find((m) => m.user_id === userId) || {
+    user_id: userId,
+    read_chapters: [],
+    bookmarked_chapters: [369],
+    last_read_chapter: 369,
+    updated_at: new Date().toISOString(),
+  };
+  res.json({ success: true, data: entry });
+});
+
+app.post('/api/manga-progress', (req, res) => {
+  const { user_id, read_chapters, bookmarked_chapters, last_read_chapter } = req.body;
+  const uid = user_id || 'guest';
+  if (!db.mangaProgress) db.mangaProgress = [];
+
+  const idx = db.mangaProgress.findIndex((m) => m.user_id === uid);
+  const updated: MangaProgress = {
+    user_id: uid,
+    read_chapters: Array.isArray(read_chapters) ? Array.from(new Set(read_chapters)).sort((a, b) => a - b) : [],
+    bookmarked_chapters: Array.isArray(bookmarked_chapters)
+      ? Array.from(new Set(bookmarked_chapters)).sort((a, b) => a - b)
+      : [],
+    last_read_chapter: Number(last_read_chapter) || 369,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (idx >= 0) db.mangaProgress[idx] = updated;
+  else db.mangaProgress.push(updated);
+
+  saveDB();
+  res.json({ success: true, data: updated });
 });
 
 // 6. User Auth & Session
@@ -418,7 +475,7 @@ app.get('/api/auth/me', (req, res) => {
     return res.json({ success: true, user: null });
   }
   const user = db.users.find((u) => u.id === userId);
-  res.json({ success: true, user: user || null });
+  res.json({ success: true, user: user ? sanitizeUser(user) : null });
 });
 
 app.post('/api/auth/register', (req, res) => {
@@ -431,10 +488,6 @@ app.post('/api/auth/register', (req, res) => {
   const cleanEmail = email?.trim() ? email.trim().toLowerCase() : '';
   const cleanPhone = phone?.trim() ? phone.trim().replace(/[^0-9+]/g, '') : '';
   const cleanPass = password?.trim() || '';
-
-  if (!cleanEmail && !cleanPhone) {
-    return res.status(400).json({ success: false, message: 'Please provide either an email or phone number' });
-  }
 
   // Check unique username
   const existingUser = db.users.find((u) => u.username.toLowerCase() === cleanUser.toLowerCase());
@@ -461,7 +514,7 @@ app.post('/api/auth/register', (req, res) => {
   const newUser: User = {
     id: `user-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
     username: cleanUser,
-    email: cleanEmail || `${cleanUser.toLowerCase()}@bluelock.jp`,
+    email: cleanEmail || '',
     phone: cleanPhone || undefined,
     password: cleanPass || undefined,
     avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(cleanUser)}`,
@@ -472,9 +525,11 @@ app.post('/api/auth/register', (req, res) => {
   db.users.push(newUser);
   saveDB();
 
-  // Omit password from response
-  const { password: _, ...userWithoutPass } = newUser;
-  res.status(201).json({ success: true, user: userWithoutPass });
+  res.status(201).json({
+    success: true,
+    user: sanitizeUser(newUser),
+    quick_token: computeQuickToken(newUser),
+  });
 });
 
 app.post('/api/auth/login', (req, res) => {
@@ -489,7 +544,7 @@ app.post('/api/auth/login', (req, res) => {
   const lookupLower = lookup.toLowerCase();
   const cleanPhoneLookup = lookup.replace(/[^0-9+]/g, '');
 
-  let user = db.users.find((u) => {
+  const user = db.users.find((u) => {
     if (u.username.toLowerCase() === lookupLower) return true;
     if (u.email && u.email.toLowerCase() === lookupLower) return true;
     if (u.phone && cleanPhoneLookup && u.phone === cleanPhoneLookup) return true;
@@ -508,8 +563,87 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(401).json({ success: false, message: 'Incorrect password. Please try again.' });
   }
 
-  const { password: _, ...safeUser } = user;
-  res.json({ success: true, user: safeUser });
+  res.json({
+    success: true,
+    user: sanitizeUser(user),
+    quick_token: computeQuickToken(user),
+  });
+});
+
+app.post('/api/auth/quick-login', (req, res) => {
+  const { userId, username, quick_token, password } = req.body;
+  const cleanUsername = (username || '').trim();
+  const cleanPassword = (password || '').trim();
+
+  let user: User | undefined;
+  if (userId) {
+    user = db.users.find((u) => u.id === userId);
+  } else if (cleanUsername) {
+    const lower = cleanUsername.toLowerCase();
+    user = db.users.find((u) => u.username.toLowerCase() === lower);
+  }
+
+  if (!user) {
+    return res.status(401).json({
+      success: false,
+      message: 'Account not found. Please create an account first.',
+    });
+  }
+
+  if (cleanUsername && user.username.toLowerCase() !== cleanUsername.toLowerCase()) {
+    return res.status(401).json({
+      success: false,
+      message: 'Username and password do not line up for Quick Login.',
+    });
+  }
+
+  // If password is explicitly provided, verify username & password match directly
+  if (cleanPassword) {
+    if (user.password && user.password !== cleanPassword) {
+      return res.status(401).json({
+        success: false,
+        message: 'Username and password do not line up. Please check your password.',
+      });
+    }
+    if (!user.password) {
+      return res.status(401).json({
+        success: false,
+        message: 'Password does not match this account.',
+      });
+    }
+    return res.json({
+      success: true,
+      user: sanitizeUser(user),
+      quick_token: computeQuickToken(user),
+    });
+  }
+
+  // Otherwise verify server-issued quick_token tied to (user.id + username + password)
+  if (!quick_token || typeof quick_token !== 'string') {
+    return res.status(401).json({
+      success: false,
+      message: 'Quick Login verification requires a matching username and password.',
+    });
+  }
+
+  const expectedToken = computeQuickToken(user);
+  const providedBuf = Buffer.from(quick_token, 'utf8');
+  const expectedBuf = Buffer.from(expectedToken, 'utf8');
+  const matches =
+    providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf);
+
+  if (!matches) {
+    return res.status(401).json({
+      success: false,
+      message: 'Username and password do not line up anymore. Please log in with your password.',
+    });
+  }
+
+  return res.json({
+    success: true,
+    user: sanitizeUser(user),
+    quick_token: expectedToken,
+  });
 });
 
 // User likes status
@@ -521,7 +655,14 @@ app.get('/api/likes', (req, res) => {
 
 // Start dev or production server
 async function startServer() {
-  app.use('/portraits', express.static(path.join(__dirname, 'public', 'portraits')));
+  app.use(
+    '/portraits',
+    express.static(path.join(__dirname, 'public', 'portraits'), {
+      setHeaders: (res) => {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      },
+    })
+  );
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

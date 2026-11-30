@@ -35,9 +35,12 @@ export const ScoutHubView: React.FC<ScoutHubViewProps> = ({
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [selectedRanks, setSelectedRanks] = useState<string[]>([]);
   const [selectedEyes, setSelectedEyes] = useState<string[]>([]);
+  const [selectedPositions, setSelectedPositions] = useState<string[]>([]);
 
   // Sorting
-  const [sortOption, setSortOption] = useState<'overall_desc' | 'overall_asc' | 'speed_desc' | 'shoot_desc' | 'name_asc'>('overall_desc');
+  const [sortOption, setSortOption] = useState<
+    'overall_desc' | 'overall_asc' | 'shoot_desc' | 'dribble_desc' | 'pass_desc' | 'defense_desc' | 'speed_desc' | 'adaptability_desc' | 'name_asc'
+  >('overall_desc');
 
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -47,11 +50,12 @@ export const ScoutHubView: React.FC<ScoutHubViewProps> = ({
   const allTeams = useMemo(() => Array.from(new Set(players.map((p) => p.team))).filter(Boolean), [players]);
   const allRanks = ['S+', 'S', 'A', 'B', 'C'];
   const allEyes = ['Metavision', 'Predator Eye', 'Destroyer Eye', 'None'];
+  const allPositions = ['ST', 'RW', 'LW', 'CAM', 'CM', 'CDM', 'CB', 'RB', 'LB', 'GK'];
 
   // Reset page to 1 whenever search, filters, or sorting changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, selectedTeams, selectedRanks, selectedEyes, sortOption]);
+  }, [searchTerm, selectedTeams, selectedRanks, selectedEyes, selectedPositions, sortOption]);
 
   // Toggle multi-select helper
   const toggleItem = (list: string[], item: string, setter: React.Dispatch<React.SetStateAction<string[]>>) => {
@@ -67,6 +71,7 @@ export const ScoutHubView: React.FC<ScoutHubViewProps> = ({
     setSelectedTeams([]);
     setSelectedRanks([]);
     setSelectedEyes([]);
+    setSelectedPositions([]);
     setSortOption('overall_desc');
     setCurrentPage(1);
   };
@@ -99,17 +104,26 @@ export const ScoutHubView: React.FC<ScoutHubViewProps> = ({
           return false;
         }
 
+        // Multi-select Position
+        if (selectedPositions.length > 0 && !selectedPositions.includes(player.position)) {
+          return false;
+        }
+
         return true;
       })
       .sort((a, b) => {
         if (sortOption === 'overall_desc') return b.overall_rating - a.overall_rating;
         if (sortOption === 'overall_asc') return a.overall_rating - b.overall_rating;
-        if (sortOption === 'speed_desc') return b.stats.speed - a.stats.speed;
         if (sortOption === 'shoot_desc') return b.stats.shoot - a.stats.shoot;
+        if (sortOption === 'dribble_desc') return b.stats.dribble - a.stats.dribble;
+        if (sortOption === 'pass_desc') return b.stats.pass - a.stats.pass;
+        if (sortOption === 'defense_desc') return b.stats.defense - a.stats.defense;
+        if (sortOption === 'speed_desc') return b.stats.speed - a.stats.speed;
+        if (sortOption === 'adaptability_desc') return b.stats.adaptability - a.stats.adaptability;
         if (sortOption === 'name_asc') return a.name.localeCompare(b.name);
         return 0;
       });
-  }, [players, searchTerm, selectedTeams, selectedRanks, selectedEyes, sortOption]);
+  }, [players, searchTerm, selectedTeams, selectedRanks, selectedEyes, selectedPositions, sortOption]);
 
   // Pagination calculation
   const totalPages = Math.max(1, Math.ceil(filteredPlayers.length / itemsPerPage));
@@ -138,10 +152,10 @@ export const ScoutHubView: React.FC<ScoutHubViewProps> = ({
           <span className="text-xs font-mono text-slate-400 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800">
             Showing <strong className="text-cyan-400">{filteredPlayers.length}</strong> of {players.length} Strikers
           </span>
-          {(searchTerm || selectedTeams.length > 0 || selectedRanks.length > 0 || selectedEyes.length > 0) && (
+          {(searchTerm || selectedTeams.length > 0 || selectedRanks.length > 0 || selectedEyes.length > 0 || selectedPositions.length > 0) && (
             <button
               onClick={resetFilters}
-              className="px-3 py-1.5 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-mono flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-mono flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Reset Filters
             </button>
@@ -173,8 +187,12 @@ export const ScoutHubView: React.FC<ScoutHubViewProps> = ({
           >
             <option value="overall_desc">Sort: Overall Rating (Highest First)</option>
             <option value="overall_asc">Sort: Overall Rating (Lowest First)</option>
-            <option value="speed_desc">Sort: Speed Rating (Fastest First)</option>
-            <option value="shoot_desc">Sort: Shoot Rating (Lethal First)</option>
+            <option value="shoot_desc">Sort: Shoot Rating (Deadliest)</option>
+            <option value="dribble_desc">Sort: Dribble Rating (Best Tech)</option>
+            <option value="pass_desc">Sort: Pass Rating (Maestro)</option>
+            <option value="defense_desc">Sort: Defense Rating (Wall)</option>
+            <option value="speed_desc">Sort: Speed Rating (Fastest)</option>
+            <option value="adaptability_desc">Sort: Adaptability IQ (Highest)</option>
             <option value="name_asc">Sort: Name (Alphabetical A-Z)</option>
           </select>
         </div>
@@ -223,6 +241,27 @@ export const ScoutHubView: React.FC<ScoutHubViewProps> = ({
                 }`}
               >
                 {rank}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Position filter pills */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-mono text-slate-500 mr-1">Pos:</span>
+          {allPositions.map((pos) => {
+            const isSelected = selectedPositions.includes(pos);
+            return (
+              <button
+                key={pos}
+                onClick={() => toggleItem(selectedPositions, pos, setSelectedPositions)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-emerald-500 text-slate-950 font-bold'
+                    : 'bg-slate-950/80 text-slate-400 border border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                {pos}
               </button>
             );
           })}

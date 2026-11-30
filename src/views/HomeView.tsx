@@ -21,7 +21,23 @@ import {
   Compass,
   X,
   ChevronUp,
+  Trophy,
 } from 'lucide-react';
+
+const BLUE_LOCK_TRIVIA: string[] = [
+  "Michael Kaiser's right-leg swing velocity is faster than Noel Noa's, making the Kaiser Impact the quickest instantaneous ball-strike in the world.",
+  'Noel Noa is naturally ambidextrous, possessing identical shot power and precision with both his left and right legs.',
+  'Sae Itoshi originally dreamed of becoming the world’s best striker before Real Madrid’s youth level convinced him to pivot to midfield maestro.',
+  'Seishiro Nagi had only played organized soccer for six months before entering the Blue Lock facility.',
+  'Gin Gagamaru honed his inhuman goalkeeping flexibility by wrestling bears in the mountains prior to Blue Lock.',
+  'Julian Loki earned a regular starting spot on the France senior national team at just 17 years old.',
+  'Marc Snuffy holds league championship titles across England, Spain, Germany, and Italy using his Total Football tactical playbook.',
+  'Hyoma Chigiri’s Golden Formula pocket sits precisely at 44 degrees outside the left corner of the penalty box—matching his jersey #44.',
+  'Yukio Ishikari is the tallest player in Blue Lock at 200 cm, dominating aerial duels inside the penalty area.',
+  'Charles Chevalier was handpicked by Julian Loki at age 15 to serve as the contrarian passing heart of PXG.',
+  'Don Lorenzo marks the highest-bounty ace on every pitch, evaluating opponents strictly by their monetary transfer value.',
+  'Yoichi Isagi’s Two-Gun Volley was born by combining his direct volley timing with a mid-air lefty feint against Rin and Kaiser.',
+];
 
 interface HomeViewProps {
   players: Player[];
@@ -52,6 +68,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const quotesList = players.filter((p) => p.quote && (!p.is_spoiler || spoilersEnabled));
   const currentQuotePlayer = quotesList[quoteIndex % quotesList.length] || players[0];
 
+  // Trivia shuffle state
+  const [triviaIndex, setTriviaIndex] = useState<number>(dayOfYear % BLUE_LOCK_TRIVIA.length);
+
   // Active essay tab in Psychology hub
   const [activeEssay, setActiveEssay] = useState<'egoism' | 'flow' | 'zero'>('egoism');
 
@@ -76,6 +95,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
       document.removeEventListener('keydown', handleEscape);
     };
   }, [quickActionsOpen]);
+
+  // Domain Leaders across all 108 characters
+  const visiblePool = players.filter((p) => !p.is_spoiler || spoilersEnabled);
+  const topLeader = (fn: (p: Player) => number) =>
+    [...visiblePool].sort((a, b) => fn(b) - fn(a))[0];
+
+  const domainLeaders = [
+    { label: 'WORLD #1 OVR', player: topLeader((p) => p.overall_rating), metric: (p: Player) => `${p.overall_rating} OVR`, accent: 'text-amber-400 border-amber-400/40' },
+    { label: 'DEADLIEST SHOT', player: topLeader((p) => p.stats.shoot), metric: (p: Player) => `${p.stats.shoot} SHT`, accent: 'text-rose-400 border-rose-500/40' },
+    { label: 'TOP DRIBBLER', player: topLeader((p) => p.stats.dribble), metric: (p: Player) => `${p.stats.dribble} DRI`, accent: 'text-cyan-400 border-cyan-500/40' },
+    { label: '#1 PLAYMAKER', player: topLeader((p) => p.stats.pass), metric: (p: Player) => `${p.stats.pass} PAS`, accent: 'text-blue-400 border-blue-500/40' },
+    { label: 'FASTEST SPEED', player: topLeader((p) => p.stats.speed), metric: (p: Player) => `${p.stats.speed} SPD`, accent: 'text-purple-400 border-purple-500/40' },
+    { label: 'IRON DEFENSE', player: topLeader((p) => p.stats.defense), metric: (p: Player) => `${p.stats.defense} DEF`, accent: 'text-emerald-400 border-emerald-500/40' },
+  ].filter((d) => Boolean(d.player));
 
   // Sorted public tier lists by (view_count + like_count) DESC
   const trendingTierLists = [...tierLists]
@@ -125,12 +158,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <Users className="w-4 h-4 text-amber-400" />
               Squad Lineup & Tier Canvas
             </button>
+            <button
+              onClick={() => onNavigate('manga', { ch: '369' })}
+              className="px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-500/40 font-bold font-heading text-xs uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2"
+            >
+              <BookOpen className="w-4 h-4 text-emerald-400" />
+              Read Online Ch. 369
+            </button>
           </div>
         </div>
       </div>
 
       {/* Chapter Countdown Widget */}
-      <ChapterCountdown initialConfig={siteConfig} />
+      <ChapterCountdown
+        initialConfig={siteConfig}
+        onReadChapter={(ch) => onNavigate('manga', { ch: String(ch) })}
+      />
 
       {/* Grid: Egoist Spotlight & Random Quote */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -158,10 +201,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
 
                 <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-black font-heading text-slate-100">
+                  <span
+                    className={`text-3xl font-black font-heading ${
+                      spotlightPlayer.overall_rating > 99 ? 'text-amber-400 text-glow-gold' : 'text-slate-100'
+                    }`}
+                  >
                     {spotlightPlayer.overall_rating}
                   </span>
-                  <span className="text-xs font-mono font-bold text-cyan-400">OVERALL RATING</span>
+                  <span className="text-xs font-mono font-bold text-cyan-400">
+                    {spotlightPlayer.overall_rating > 99 ? 'EX OVERALL RATING' : 'OVERALL RATING'}
+                  </span>
                 </div>
 
                 <h3 className="text-xl font-bold font-heading text-slate-100">
@@ -246,15 +295,69 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* Daily Fandom Fun Fact */}
+          {/* Daily Fandom Fun Fact (Rotating 12-Fact Deck) */}
           <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5">
-            <div className="text-xs font-bold font-heading uppercase text-emerald-400 flex items-center gap-1.5 mb-2">
-              <Sparkles className="w-4 h-4" /> DAILY BLUELOCK TRIVIA
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-xs font-bold font-heading uppercase text-emerald-400 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4" /> DAILY BLUELOCK TRIVIA
+              </div>
+              <button
+                onClick={() => setTriviaIndex((prev) => (prev + 1) % BLUE_LOCK_TRIVIA.length)}
+                className="text-xs p-1 text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer"
+                title="Next Trivia Fact"
+              >
+                <Shuffle className="w-3.5 h-3.5" />
+              </button>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Michael Kaiser's right-leg swing velocity is documented as faster than Noel Noa's, making the Kaiser Impact the fastest instantaneous ball-strike on planet Earth!
+              {BLUE_LOCK_TRIVIA[triviaIndex % BLUE_LOCK_TRIVIA.length]}
             </p>
           </div>
+        </div>
+      </div>
+
+      {/* Domain Leaders Board */}
+      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+        <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
+          <div>
+            <h3 className="text-base font-bold font-heading text-slate-100 flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-400" />
+              WORLD &amp; BLUE LOCK DOMAIN LEADERS
+            </h3>
+            <p className="text-xs text-slate-400">
+              Uncapped World Pro EX ratings &amp; #1 specialists across all {players.length} egoists.
+            </p>
+          </div>
+          <button
+            onClick={() => onNavigate('strikers')}
+            className="text-xs font-mono text-cyan-400 hover:text-cyan-300 cursor-pointer"
+          >
+            View All Ranks →
+          </button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {domainLeaders.map((item) => (
+            <button
+              key={item.label}
+              onClick={() => onSelectPlayer(item.player)}
+              className={`p-3 rounded-xl bg-slate-950/80 border hover:scale-[1.02] transition-all text-left cursor-pointer group ${item.accent}`}
+            >
+              <span className="text-[10px] font-mono font-bold block mb-2">{item.label}</span>
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-white/10">
+                  <CharacterPanel player={item.player} size="sm" showBadge={false} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-black font-heading text-slate-100 leading-tight">
+                    {item.metric(item.player)}
+                  </div>
+                  <div className="text-[11px] text-slate-400 group-hover:text-cyan-300 truncate">
+                    {item.player.name}
+                  </div>
+                </div>
+              </div>
+            </button>
+          ))}
         </div>
       </div>
 
@@ -474,6 +577,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <span className="flex items-center gap-2.5">
                 <Compass className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>Open Scout Hub</span>
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setQuickActionsOpen(false);
+                onNavigate('manga', { ch: '369' });
+              }}
+              className="w-full min-h-[42px] px-3 py-2 rounded-lg text-left text-xs font-medium text-slate-100 hover:bg-slate-800 hover:text-purple-300 transition-colors flex items-center justify-between gap-3 cursor-pointer whitespace-nowrap"
+            >
+              <span className="flex items-center gap-2.5">
+                <BookOpen className="w-4 h-4 text-purple-400 shrink-0" />
+                <span>Read Ch. 369 Online</span>
               </span>
               <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             </button>

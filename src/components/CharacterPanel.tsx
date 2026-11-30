@@ -52,10 +52,11 @@ export const CharacterPanel: React.FC<CharacterPanelProps> = ({
   };
 
   const currentAccent = isAwakened ? '#c084fc' : meta.accentColor;
-  const portraitSrc =
+  const basePortraitSrc =
     player.portrait && player.portrait.startsWith('/portraits/')
       ? player.portrait
       : `/portraits/${player.id}.png`;
+  const portraitSrc = basePortraitSrc.includes('?') ? basePortraitSrc : `${basePortraitSrc}?v=3`;
 
   if (size === 'sm') {
     return (

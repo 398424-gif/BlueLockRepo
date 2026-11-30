@@ -134,11 +134,17 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
             <div className="px-5 py-3 rounded-2xl bg-slate-950/80 border border-slate-800 text-center">
               <div className="text-[11px] font-mono text-slate-400 uppercase font-semibold">
-                {isAwakened ? 'AWAKENED OVR' : 'OVERALL RATING'}
+                {isAwakened ? 'AWAKENED OVR' : player.overall_rating > 99 ? 'WORLD PRO EX OVR' : 'OVERALL RATING'}
               </div>
-              <div className={`text-4xl font-black font-heading ${
-                isAwakened ? 'text-purple-400 text-glow-cyan' : 'text-cyan-400 text-glow-cyan'
-              }`}>
+              <div
+                className={`text-4xl font-black font-heading ${
+                  isAwakened
+                    ? 'text-purple-400 text-glow-cyan'
+                    : player.overall_rating > 99
+                    ? 'text-amber-400 text-glow-gold'
+                    : 'text-cyan-400 text-glow-cyan'
+                }`}
+              >
                 {isAwakened ? player.overall_rating + 4 : player.overall_rating}
               </div>
             </div>

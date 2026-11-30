@@ -1,12 +1,25 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
-import { X, UserCheck, KeyRound, Sparkles, AlertCircle } from 'lucide-react';
+import { QuickLoginAccount } from '../types.ts';
+import { X, KeyRound, Sparkles, AlertCircle, Zap, Lock, Eye, EyeOff } from 'lucide-react';
 
 export const AuthModal: React.FC = () => {
-  const { isAuthModalOpen, closeAuthModal, login, register, authPromptMessage } = useAuth();
+  const {
+    isAuthModalOpen,
+    closeAuthModal,
+    login,
+    register,
+    quickAccounts,
+    quickLogin,
+    removeQuickAccount,
+    authPromptMessage,
+  } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState<string>('');
   const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
+  const [confirmPassword, setConfirmPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
 
@@ -21,23 +34,42 @@ export const AuthModal: React.FC = () => {
       if (mode === 'login') {
         const identifier = email || username;
         if (!identifier.trim()) {
-          setError('Please provide your username or email');
+          setError('Please provide your username or email.');
           setSubmitting(false);
           return;
         }
-        const res = await login(identifier.trim());
+        if (!password.trim()) {
+          setError('Please enter your password.');
+          setSubmitting(false);
+          return;
+        }
+        const res = await login(identifier.trim(), password.trim());
         if (!res.success) {
-          setError(res.message || 'Invalid credentials or user not found');
+          setError(res.message || 'Username and password do not line up.');
         }
       } else {
-        if (!username.trim() || !email.trim()) {
-          setError('Both username and email are required');
+        if (!username.trim()) {
+          setError('Username is required.');
           setSubmitting(false);
           return;
         }
-        const res = await register(username.trim(), email.trim());
+        if (!password.trim() || password.trim().length < 4) {
+          setError('Please create a password (at least 4 characters).');
+          setSubmitting(false);
+          return;
+        }
+        if (password.trim() !== confirmPassword.trim()) {
+          setError('Passwords do not match.');
+          setSubmitting(false);
+          return;
+        }
+        const res = await register({
+          username: username.trim(),
+          email: email.trim() || undefined,
+          password: password.trim(),
+        });
         if (!res.success) {
-          setError(res.message || 'Registration failed. Email may already be registered.');
+          setError(res.message || 'Registration failed. Username may already be taken.');
         }
       }
     } catch {
@@ -45,6 +77,17 @@ export const AuthModal: React.FC = () => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSavedQuickLogin = async (account: QuickLoginAccount) => {
+    setError('');
+    setSubmitting(true);
+    const res = await quickLogin(account);
+    if (!res.success) {
+      setEmail(account.username);
+      setError(res.message || 'Username and password do not line up.');
+    }
+    setSubmitting(false);
   };
 
   const handleQuickDemoLogin = async () => {
@@ -56,7 +99,7 @@ export const AuthModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-      <div className="relative w-full max-w-md bg-slate-900 border border-cyan-500/50 rounded-2xl p-6 shadow-2xl glow-cyan">
+      <div className="relative w-full max-w-md bg-slate-900 border border-cyan-500/50 rounded-2xl p-6 shadow-2xl glow-cyan max-h-[90vh] overflow-y-auto">
         <button
           onClick={closeAuthModal}
           className="absolute top-4 right-4 text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
@@ -83,6 +126,43 @@ export const AuthModal: React.FC = () => {
           </div>
         )}
 
+        {mode === 'login' && quickAccounts.length > 0 && (
+          <div className="mb-4 p-3 rounded-xl bg-slate-950/80 border border-cyan-500/30 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-heading font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-cyan-400" /> Quicker Login
+              </span>
+              <span className="text-[10px] font-mono text-emerald-400">Verified Accounts</span>
+            </div>
+            {quickAccounts.map((acc) => (
+              <div
+                key={acc.id}
+                className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-900 border border-slate-800"
+              >
+                <span className="text-xs font-bold text-slate-100 truncate">{acc.username}</span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleSavedQuickLogin(acc)}
+                    disabled={submitting}
+                    className="px-2.5 py-1 rounded-md bg-cyan-500/20 hover:bg-cyan-500 text-cyan-300 hover:text-slate-950 text-[11px] font-heading font-bold uppercase transition-colors cursor-pointer"
+                  >
+                    Quick Login
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeQuickAccount(acc.id)}
+                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                    title="Remove saved account"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-3.5">
           {mode === 'register' && (
             <div>
@@ -101,16 +181,54 @@ export const AuthModal: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1 font-heading">
-              {mode === 'login' ? 'Username or Email' : 'Email Address'}
+              {mode === 'login' ? 'Username or Email' : 'Email Address (Optional)'}
             </label>
             <input
               type={mode === 'register' ? 'email' : 'text'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder={mode === 'login' ? 'egoist@bluelock.jp or Isagi_Egoist' : 'striker@bluelock.jp'}
+              placeholder={mode === 'login' ? 'Enter your username...' : 'Optional: striker@bluelock.jp'}
               className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400"
             />
           </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1 font-heading">
+              Password
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === 'login' ? 'Enter your password...' : 'Create password (min 4 chars)...'}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-10 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400"
+              />
+              <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          {mode === 'register' && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1 font-heading">
+                Confirm Password
+              </label>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter your password..."
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400"
+              />
+            </div>
+          )}
 
           <button
             type="submit"

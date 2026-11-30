@@ -466,7 +466,8 @@ export const TierListMaker: React.FC<TierListMakerProps> = ({
                 resolve();
               };
               img.onerror = () => resolve();
-              img.src = p?.portrait?.startsWith('/portraits/') ? p.portrait : `/portraits/${pid}.png`;
+              const baseSrc = p?.portrait?.startsWith('/portraits/') ? p.portrait : `/portraits/${pid}.png`;
+              img.src = baseSrc.includes('?') ? baseSrc : `${baseSrc}?v=3`;
             })
         )
       );

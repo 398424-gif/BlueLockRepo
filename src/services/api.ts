@@ -1,4 +1,4 @@
-import { Player, UserNote, UserLineup, UserTierList, SiteConfig, UserLike } from '../types.ts';
+import { Player, UserNote, UserLineup, UserTierList, SiteConfig, UserLike, MangaProgress } from '../types.ts';
 import { PLAYERS_SEED, INITIAL_SITE_CONFIG, INITIAL_PUBLIC_TIER_LISTS, INITIAL_USER_LINEUPS } from '../data/seedData.ts';
 
 const API_BASE = '/api';
@@ -224,5 +224,34 @@ export const api = {
     } catch {
       return [];
     }
+  },
+
+  // Manga Reading Progress
+  async getMangaProgress(userId?: string): Promise<MangaProgress> {
+    try {
+      const params = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+      const res = await fetch(`${API_BASE}/manga-progress${params}`);
+      const data = await res.json();
+      if (data.success && data.data) return data.data;
+    } catch {
+      // fallback below
+    }
+    return {
+      user_id: userId || 'guest',
+      read_chapters: [],
+      bookmarked_chapters: [369],
+      last_read_chapter: 369,
+      updated_at: new Date().toISOString(),
+    };
+  },
+
+  async saveMangaProgress(progress: Omit<MangaProgress, 'updated_at'>): Promise<MangaProgress> {
+    const res = await fetch(`${API_BASE}/manga-progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(progress),
+    });
+    const result = await res.json();
+    return result.data;
   },
 };

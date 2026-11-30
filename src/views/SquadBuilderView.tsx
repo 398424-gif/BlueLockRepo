@@ -26,6 +26,8 @@ import {
   HelpCircle,
   ChevronDown,
   ChevronUp,
+  Swords,
+  Trophy,
 } from 'lucide-react';
 
 interface SquadBuilderViewProps {
@@ -71,6 +73,66 @@ export const SquadBuilderView: React.FC<SquadBuilderViewProps> = ({
   // Feedback messages
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [showMathDetails, setShowMathDetails] = useState<boolean>(false);
+
+  // Matchday Simulator state
+  const [simOpponent, setSimOpponent] = useState<string>('Paris X Gen (PXG)');
+  const [matchSimResult, setMatchSimResult] = useState<{
+    opponent: string;
+    homeScore: number;
+    awayScore: number;
+    mvp: string;
+    events: string[];
+  } | null>(null);
+
+  const OPPONENT_POWER: Record<string, { rating: number; star: string }> = {
+    'Paris X Gen (PXG)': { rating: 92, star: 'Rin Itoshi' },
+    'Ubers': { rating: 91, star: 'Shoei Barou' },
+    'Bastard München': { rating: 93, star: 'Michael Kaiser' },
+    'Manshine City': { rating: 89, star: 'Seishiro Nagi' },
+    'FC Barcha': { rating: 88, star: 'Meguru Bachira' },
+    'France U-20': { rating: 94, star: 'Vivien Hugo' },
+    'World Five': { rating: 99, star: 'Leonardo Luna' },
+  };
+
+  const handleSimulateMatch = () => {
+    const filled = squadSlots.filter((p): p is Player => p !== null);
+    if (filled.length < 11) {
+      showToast('Fill all 11 pitch slots before running Matchday Simulation!', 'error');
+      return;
+    }
+
+    const opp = OPPONENT_POWER[simOpponent] || { rating: 90, star: 'Rival Ace' };
+    const effectivePower = squadChemistry.totalOverall + (squadChemistry.totalChemistry - 70) * 0.14;
+    const edge = effectivePower - opp.rating;
+
+    const homeGoals = Math.max(1, Math.min(5, Math.round(2.3 + edge * 0.18 + (Math.random() * 1.4 - 0.5))));
+    const awayGoals = Math.max(0, Math.min(4, Math.round(2.0 - edge * 0.14 + (Math.random() * 1.4 - 0.5))));
+
+    const attackers = [...filled].sort((a, b) => b.stats.shoot + b.stats.offense - (a.stats.shoot + a.stats.offense));
+    const passers = [...filled].sort((a, b) => b.stats.pass - a.stats.pass);
+    const defenders = [...filled].sort((a, b) => b.stats.defense - a.stats.defense);
+
+    const leadScorer = attackers[0];
+    const secondScorer = attackers[1] || attackers[0];
+    const playmaker = passers[0];
+    const anchor = defenders[0];
+
+    const events = [
+      `18' — ${playmaker.name} slices the midfield with ${playmaker.primary_weapon}, teeing up ${leadScorer.name} for an opening strike!`,
+      `54' — ${anchor.name} shuts down ${opp.star} in a fierce 1v1 confrontation to preserve momentum.`,
+      homeGoals >= awayGoals
+        ? `88' — CLUTCH CHEMICAL REACTION! ${secondScorer.name} links with ${leadScorer.name} to seal a ${homeGoals}-${awayGoals} victory over ${simOpponent}!`
+        : `89' — ${opp.star} capitalizes on a late transition for ${simOpponent}, taking a tight ${homeGoals}-${awayGoals} thriller.`,
+    ];
+
+    setMatchSimResult({
+      opponent: simOpponent,
+      homeScore: homeGoals,
+      awayScore: awayGoals,
+      mvp: homeGoals >= awayGoals ? leadScorer.name : anchor.name,
+      events,
+    });
+  };
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ text, type });
@@ -496,13 +558,16 @@ export const SquadBuilderView: React.FC<SquadBuilderViewProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleAutoFill}
-                    className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-mono transition-colors"
+                    className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-mono transition-colors cursor-pointer"
                   >
                     Auto-Fill Top 11
                   </button>
                   <button
-                    onClick={() => setSquadSlots(Array(11).fill(null))}
-                    className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-rose-300 text-xs font-mono transition-colors"
+                    onClick={() => {
+                      setSquadSlots(Array(11).fill(null));
+                      setMatchSimResult(null);
+                    }}
+                    className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-rose-300 text-xs font-mono transition-colors cursor-pointer"
                   >
                     Clear Pitch
                   </button>
@@ -524,6 +589,57 @@ export const SquadBuilderView: React.FC<SquadBuilderViewProps> = ({
                     Save Lineup
                   </button>
                 </div>
+              </div>
+
+              {/* Matchday Simulator Bar */}
+              <div className="mt-4 p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-bold font-heading uppercase text-rose-400 flex items-center gap-1.5">
+                      <Swords className="w-4 h-4" /> SQUAD MATCHDAY SIMULATOR
+                    </h4>
+                    <p className="text-[11px] text-slate-400">
+                      Test your XI&apos;s {squadChemistry.totalOverall} OVR &amp; {squadChemistry.totalChemistry} Chemistry against top rivals.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={simOpponent}
+                      onChange={(e) => setSimOpponent(e.target.value)}
+                      className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:outline-none"
+                    >
+                      {Object.keys(OPPONENT_POWER).map((teamName) => (
+                        <option key={teamName} value={teamName}>
+                          vs {teamName} ({OPPONENT_POWER[teamName].rating} OVR)
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={handleSimulateMatch}
+                      className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-slate-950 font-heading font-bold text-xs uppercase tracking-wider cursor-pointer whitespace-nowrap"
+                    >
+                      Kick Off
+                    </button>
+                  </div>
+                </div>
+
+                {matchSimResult && (
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-cyan-500/30 space-y-2 animate-fade-in">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                      <span className="text-sm font-black font-heading text-slate-100">
+                        {lineupTitle || 'Your XI'} <span className="text-cyan-400">{matchSimResult.homeScore}</span> – <span className="text-rose-400">{matchSimResult.awayScore}</span> {matchSimResult.opponent}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[11px] font-mono font-bold">
+                        <Trophy className="w-3 h-3" /> MVP: {matchSimResult.mvp}
+                      </span>
+                    </div>
+                    <ul className="space-y-1 text-xs text-slate-300 font-mono">
+                      {matchSimResult.events.map((ev, i) => (
+                        <li key={i}>• {ev}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             </div>
 

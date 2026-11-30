@@ -55,6 +55,16 @@ export interface User {
   created_at: string;
 }
 
+export interface QuickLoginAccount {
+  id: string;
+  username: string;
+  email?: string;
+  avatar: string;
+  role: 'egoist' | 'coach' | 'scout';
+  quickToken: string;
+  lastUsedAt: string;
+}
+
 export interface UserNote {
   id: string;
   user_id: string;
@@ -98,8 +108,17 @@ export interface UserTierList {
 export interface SiteConfig {
   next_chapter_release: string;
   chapter_number: number;
+  current_chapter?: number;
   arc_name: string;
   announcement?: string;
+}
+
+export interface MangaProgress {
+  user_id: string;
+  read_chapters: number[];
+  bookmarked_chapters: number[];
+  last_read_chapter: number;
+  updated_at: string;
 }
 
 export interface UserLike {
