@@ -1,0 +1,76 @@
+name: Keep branches in sync with main
+
+on:
+  push:
+    branches:
+      - main
+  create:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-branches-with-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main and all history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge main into every other branch
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
+          main_ref=refs/remotes/origin/main
+          conflicts=()
+          index=0
+
+          while IFS= read -r branch; do
+            [[ -z "$branch" || "$branch" == "HEAD" || "$branch" == "main" ]] && continue
+            branch_ref="refs/remotes/origin/$branch"
+
+            if git merge-base --is-ancestor "$branch_ref" "$main_ref"; then
+              git push origin "$main_ref:refs/heads/$branch"
+              echo "Fast-forwarded $branch to main."
+              continue
+            fi
+
+            if git merge-base --is-ancestor "$main_ref" "$branch_ref"; then
+              echo "$branch already contains main."
+              continue
+            fi
+
+            index=$((index + 1))
+            worktree="$RUNNER_TEMP/sync-branch-$GITHUB_RUN_ID-$index"
+            git worktree add --detach "$worktree" "$branch_ref"
+
+            if git -C "$worktree" \
+              -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              merge --no-edit "$main_ref"; then
+              git -C "$worktree" push origin "HEAD:refs/heads/$branch"
+              echo "Merged main into $branch."
+            else
+              git -C "$worktree" merge --abort || true
+              echo "::warning::Skipped $branch because merging main caused conflicts."
+              conflicts+=("$branch")
+            fi
+
+            git worktree remove --force "$worktree"
+          done < <(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin)
+
+          if ((${#conflicts[@]} > 0)); then
+            printf 'Branches needing manual conflict resolution: %s\n' "${conflicts[*]}"
+            exit 1
+          fi
