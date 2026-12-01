@@ -6,7 +6,20 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { PLAYERS_SEED, INITIAL_SITE_CONFIG, INITIAL_PUBLIC_TIER_LISTS, INITIAL_USER_LINEUPS } from './src/data/seedData.ts';
-import { Player, UserNote, UserLineup, UserTierList, SiteConfig, User, UserLike, MangaProgress } from './src/types.ts';
+import { LATEST_MANGA_CHAPTER } from './src/data/mangaChapters.ts';
+import {
+  Player,
+  UserNote,
+  UserLineup,
+  UserTierList,
+  SiteConfig,
+  User,
+  UserLike,
+  MangaProgress,
+  MangaChapterRelease,
+  MangaScanPage,
+  MangaChapterPagesResponse,
+} from './src/types.ts';
 
 dotenv.config();
 
@@ -173,7 +186,8 @@ function initDB(): DBState {
       const storedConfig = parsed.config;
       const shouldUpgradeConfig =
         !storedConfig ||
-        (storedConfig.chapter_number || 0) < INITIAL_SITE_CONFIG.chapter_number;
+        (storedConfig.chapter_number || 0) < INITIAL_SITE_CONFIG.chapter_number ||
+        (storedConfig.current_chapter || 0) < (INITIAL_SITE_CONFIG.current_chapter || 0);
 
       const rawUsers: ServerUser[] = parsed.users?.length
         ? (parsed.users as ServerUser[])
@@ -752,8 +766,8 @@ app.get('/api/manga-progress', (req, res) => {
     : {
         user_id: userId,
         read_chapters: [],
-        bookmarked_chapters: [369],
-        last_read_chapter: 369,
+        bookmarked_chapters: [LATEST_MANGA_CHAPTER],
+        last_read_chapter: LATEST_MANGA_CHAPTER,
         last_read_page: 0,
         reader_mode: 'page',
         has_saved_session: false,
@@ -778,7 +792,10 @@ app.post('/api/manga-progress', (req, res) => {
 
   const idx = db.mangaProgress.findIndex((m) => m.user_id === uid);
   const prev = idx >= 0 ? db.mangaProgress[idx] : undefined;
-  const clampedChapter = Math.max(1, Math.min(369, Number(last_read_chapter) || prev?.last_read_chapter || 369));
+  const clampedChapter = Math.max(
+    1,
+    Math.min(LATEST_MANGA_CHAPTER, Number(last_read_chapter) || prev?.last_read_chapter || LATEST_MANGA_CHAPTER)
+  );
   const cleanPage =
     typeof last_read_page === 'number' && !Number.isNaN(last_read_page)
       ? Math.max(0, Math.floor(last_read_page))
@@ -804,6 +821,272 @@ app.post('/api/manga-progress', (req, res) => {
 
   saveDB();
   res.json({ success: true, data: updated });
+});
+
+// 5c. Real Manga Panel Resolver & Safe Image Proxy (MangaDex API + Local English Reference Panels)
+const BLUELOCK_MANGADEX_ID = '4141c5dc-c525-4df5-afd7-cc7d192a832f';
+const MANGADEX_LANG_PRIORITY = ['en', 'es-la', 'es', 'pt-br', 'fr', 'vi', 'id', 'ru'];
+const LOCAL_ENGLISH_PANEL_MAP: Record<number, string> = {
+  369: '/assets/aistudio/Screenshot_2026-11-30_at_11.06.48_AM_fa870b00.png',
+};
+
+interface CachedFeedEntry {
+  expiresAt: number;
+  releases: MangaChapterRelease[];
+  officialExternalUrl: string | null;
+}
+
+interface CachedAtHomeEntry {
+  expiresAt: number;
+  baseUrl: string;
+  hash: string;
+  data: string[];
+  dataSaver: string[];
+}
+
+const mangadexFeedCache = new Map<number, CachedFeedEntry>();
+const mangadexPagesCache = new Map<string, CachedAtHomeEntry>();
+
+function isAllowedMangaImageUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'uploads.mangadex.org' || /^[a-z0-9-]+\.mangadex\.network$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
+async function fetchMangaDexFeedForChapter(chapterNum: number): Promise<CachedFeedEntry> {
+  const now = Date.now();
+  const cached = mangadexFeedCache.get(chapterNum);
+  if (cached && cached.expiresAt > now) {
+    return cached;
+  }
+
+  const params = new URLSearchParams();
+  params.append('manga', BLUELOCK_MANGADEX_ID);
+  params.append('chapter[]', String(chapterNum));
+  params.append('chapter[]', `${chapterNum}.1`);
+  params.append('chapter[]', `${chapterNum}.2`);
+  params.append('limit', '60');
+  params.append('includes[]', 'scanlation_group');
+  params.append('order[chapter]', 'asc');
+
+  const res = await fetch(`https://api.mangadex.org/chapter?${params.toString()}`, {
+    headers: { 'User-Agent': 'BlueLockTacticalDB/1.0' },
+  });
+  if (!res.ok) {
+    throw new Error(`MangaDex feed returned ${res.status}`);
+  }
+  const json = (await res.json()) as {
+    data?: Array<{
+      id: string;
+      attributes?: {
+        chapter?: string;
+        translatedLanguage?: string;
+        title?: string;
+        pages?: number;
+        externalUrl?: string | null;
+        publishAt?: string;
+      };
+      relationships?: Array<{
+        type?: string;
+        attributes?: { name?: string };
+      }>;
+    }>;
+  };
+
+  let officialExternalUrl: string | null = null;
+  const releases: MangaChapterRelease[] = [];
+
+  for (const item of json.data || []) {
+    const attr = item.attributes || {};
+    if (attr.externalUrl) {
+      if (!officialExternalUrl || attr.externalUrl.includes('kmanga.kodansha.com')) {
+        officialExternalUrl = attr.externalUrl;
+      }
+      continue;
+    }
+    const pageCount = Number(attr.pages || 0);
+    if (pageCount <= 0) continue;
+
+    const groupRel = (item.relationships || []).find((r) => r.type === 'scanlation_group');
+    releases.push({
+      id: item.id,
+      chapter: attr.chapter || String(chapterNum),
+      language: attr.translatedLanguage || 'unknown',
+      title: attr.title || undefined,
+      pages: pageCount,
+      groupName: groupRel?.attributes?.name,
+      publishedAt: attr.publishAt,
+    });
+  }
+
+  releases.sort((a, b) => {
+    const langA = MANGADEX_LANG_PRIORITY.indexOf(a.language);
+    const langB = MANGADEX_LANG_PRIORITY.indexOf(b.language);
+    const rankA = langA === -1 ? 999 : langA;
+    const rankB = langB === -1 ? 999 : langB;
+    if (rankA !== rankB) return rankA - rankB;
+    const chA = parseFloat(a.chapter) || chapterNum;
+    const chB = parseFloat(b.chapter) || chapterNum;
+    if (chA !== chB) return chA - chB;
+    return b.pages - a.pages;
+  });
+
+  const entry: CachedFeedEntry = {
+    expiresAt: now + 10 * 60 * 1000,
+    releases,
+    officialExternalUrl,
+  };
+  mangadexFeedCache.set(chapterNum, entry);
+  return entry;
+}
+
+async function fetchMangaDexAtHome(releaseId: string): Promise<CachedAtHomeEntry> {
+  const now = Date.now();
+  const cached = mangadexPagesCache.get(releaseId);
+  if (cached && cached.expiresAt > now) {
+    return cached;
+  }
+
+  const res = await fetch(`https://api.mangadex.org/at-home/server/${encodeURIComponent(releaseId)}`, {
+    headers: { 'User-Agent': 'BlueLockTacticalDB/1.0' },
+  });
+  if (!res.ok) {
+    throw new Error(`MangaDex at-home returned ${res.status}`);
+  }
+  const json = (await res.json()) as {
+    baseUrl?: string;
+    chapter?: {
+      hash?: string;
+      data?: string[];
+      dataSaver?: string[];
+    };
+  };
+
+  const entry: CachedAtHomeEntry = {
+    expiresAt: now + 8 * 60 * 1000,
+    baseUrl: json.baseUrl || '',
+    hash: json.chapter?.hash || '',
+    data: Array.isArray(json.chapter?.data) ? json.chapter.data : [],
+    dataSaver: Array.isArray(json.chapter?.dataSaver) ? json.chapter.dataSaver : [],
+  };
+  mangadexPagesCache.set(releaseId, entry);
+  return entry;
+}
+
+app.get('/api/manga/chapter/:num/pages', async (req, res) => {
+  const chapterNum = parseInt(req.params.num, 10);
+  if (Number.isNaN(chapterNum) || chapterNum < 1 || chapterNum > LATEST_MANGA_CHAPTER) {
+    return res.status(400).json({ success: false, message: 'Invalid chapter number' });
+  }
+
+  const requestedReleaseId = typeof req.query.releaseId === 'string' ? req.query.releaseId : '';
+  const localEnglishPreviewUrl = LOCAL_ENGLISH_PANEL_MAP[chapterNum] || null;
+
+  try {
+    const feed = await fetchMangaDexFeedForChapter(chapterNum);
+    const selectedRelease =
+      (requestedReleaseId && feed.releases.find((r) => r.id === requestedReleaseId)) ||
+      feed.releases[0] ||
+      null;
+
+    const scanPages: MangaScanPage[] = [];
+
+    if (localEnglishPreviewUrl && (!selectedRelease || selectedRelease.language !== 'en')) {
+      scanPages.push({
+        pageNumber: 1,
+        url: localEnglishPreviewUrl,
+        highResUrl: localEnglishPreviewUrl,
+        sourceLabel: 'English Opening Page',
+      });
+    }
+
+    if (selectedRelease) {
+      const atHome = await fetchMangaDexAtHome(selectedRelease.id);
+      const count = Math.max(atHome.data.length, atHome.dataSaver.length);
+      for (let i = 0; i < count; i++) {
+        const saverFile = atHome.dataSaver[i] || atHome.data[i];
+        const fullFile = atHome.data[i] || atHome.dataSaver[i];
+        if (!saverFile && !fullFile) continue;
+
+        const saverFolder = atHome.dataSaver[i] ? 'data-saver' : 'data';
+        const fullFolder = atHome.data[i] ? 'data' : 'data-saver';
+        const rawSaverUrl = `${atHome.baseUrl}/${saverFolder}/${atHome.hash}/${saverFile}`;
+        const rawFullUrl = `${atHome.baseUrl}/${fullFolder}/${atHome.hash}/${fullFile}`;
+
+        scanPages.push({
+          pageNumber: scanPages.length + 1,
+          url: `/api/manga/image?url=${encodeURIComponent(rawSaverUrl)}`,
+          highResUrl: `/api/manga/image?url=${encodeURIComponent(rawFullUrl)}`,
+          sourceLabel: `MangaDex (${selectedRelease.language.toUpperCase()})`,
+        });
+      }
+    }
+
+    const payload: MangaChapterPagesResponse = {
+      chapterNumber: chapterNum,
+      hasRealPanels: scanPages.length > 0,
+      selectedRelease,
+      availableReleases: feed.releases,
+      officialExternalUrl: feed.officialExternalUrl,
+      pages: scanPages,
+      localEnglishPreviewUrl,
+    };
+
+    return res.json({ success: true, data: payload });
+  } catch (err) {
+    const fallbackPages: MangaScanPage[] = localEnglishPreviewUrl
+      ? [
+          {
+            pageNumber: 1,
+            url: localEnglishPreviewUrl,
+            highResUrl: localEnglishPreviewUrl,
+            sourceLabel: 'English Opening Page',
+          },
+        ]
+      : [];
+    return res.json({
+      success: true,
+      data: {
+        chapterNumber: chapterNum,
+        hasRealPanels: fallbackPages.length > 0,
+        selectedRelease: null,
+        availableReleases: [],
+        officialExternalUrl: null,
+        pages: fallbackPages,
+        localEnglishPreviewUrl,
+      } satisfies MangaChapterPagesResponse,
+      warning: err instanceof Error ? err.message : 'Unable to reach MangaDex API',
+    });
+  }
+});
+
+app.get('/api/manga/image', async (req, res) => {
+  const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+  if (!rawUrl || !isAllowedMangaImageUrl(rawUrl)) {
+    return res.status(400).json({ success: false, message: 'Invalid manga image URL' });
+  }
+
+  try {
+    const upstream = await fetch(rawUrl, {
+      headers: { 'User-Agent': 'BlueLockTacticalDB/1.0' },
+    });
+    if (!upstream.ok) {
+      return res.status(upstream.status).send('Failed to fetch manga page image');
+    }
+    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(buf);
+  } catch {
+    return res.status(502).send('Upstream manga image gateway error');
+  }
 });
 
 // 6. User Auth & Session

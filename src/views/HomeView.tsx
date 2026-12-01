@@ -4,6 +4,7 @@ import { ChapterCountdown } from '../components/ChapterCountdown.tsx';
 import { EgoRadarChart } from '../components/EgoRadarChart.tsx';
 import { CharacterPanel } from '../components/CharacterPanel.tsx';
 import { useSpoilers } from '../context/SpoilerContext.tsx';
+import { LATEST_MANGA_CHAPTER } from '../data/mangaChapters.ts';
 import {
   Flame,
   Swords,
@@ -159,11 +160,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               Squad Lineup & Tier Canvas
             </button>
             <button
-              onClick={() => onNavigate('manga', { ch: '369' })}
+              onClick={() => onNavigate('manga', { ch: String(LATEST_MANGA_CHAPTER) })}
               className="px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-500/40 font-bold font-heading text-xs uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2"
             >
               <BookOpen className="w-4 h-4 text-emerald-400" />
-              Read Online Ch. 369
+              Read Online Ch. {LATEST_MANGA_CHAPTER}
             </button>
           </div>
         </div>
@@ -586,13 +587,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               role="menuitem"
               onClick={() => {
                 setQuickActionsOpen(false);
-                onNavigate('manga', { ch: '369' });
+                onNavigate('manga', { ch: String(LATEST_MANGA_CHAPTER) });
               }}
               className="w-full min-h-[42px] px-3 py-2 rounded-lg text-left text-xs font-medium text-slate-100 hover:bg-slate-800 hover:text-purple-300 transition-colors flex items-center justify-between gap-3 cursor-pointer whitespace-nowrap"
             >
               <span className="flex items-center gap-2.5">
                 <BookOpen className="w-4 h-4 text-purple-400 shrink-0" />
-                <span>Read Ch. 369 Online</span>
+                <span>Read Ch. {LATEST_MANGA_CHAPTER} Online</span>
               </span>
               <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             </button>

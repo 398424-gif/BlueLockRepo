@@ -128,3 +128,30 @@ export interface UserLike {
   target_id: string;
   target_type: 'player' | 'tier_list';
 }
+
+export interface MangaChapterRelease {
+  id: string;
+  chapter: string;
+  language: string;
+  title?: string;
+  pages: number;
+  groupName?: string;
+  publishedAt?: string;
+}
+
+export interface MangaScanPage {
+  pageNumber: number;
+  url: string;
+  highResUrl: string;
+  sourceLabel?: string;
+}
+
+export interface MangaChapterPagesResponse {
+  chapterNumber: number;
+  hasRealPanels: boolean;
+  selectedRelease: MangaChapterRelease | null;
+  availableReleases: MangaChapterRelease[];
+  officialExternalUrl: string | null;
+  pages: MangaScanPage[];
+  localEnglishPreviewUrl?: string | null;
+}

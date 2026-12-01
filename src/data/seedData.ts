@@ -1035,11 +1035,11 @@ export const PLAYERS_SEED: Player[] = [
 ];
 
 export const INITIAL_SITE_CONFIG: SiteConfig = {
-  next_chapter_release: '2026-11-25T15:00:00Z',
-  current_chapter: 369,
-  chapter_number: 370,
-  arc_name: 'U-20 World Cup: Blue Lock Japan World Stage (Ch. 369 Live)',
-  announcement: 'Chapter 369 is out now! Blue Lock Japan clashes on the U-20 World Cup global stage — next air drop: Chapter 370.',
+  next_chapter_release: '2026-12-08T15:00:00Z',
+  current_chapter: 370,
+  chapter_number: 371,
+  arc_name: 'U-20 World Cup: Japan vs England (Ch. 370 Live)',
+  announcement: 'Chapter 370 "Tyrant\'s Scripture" (Part 1) is out now — Part 2 drops Dec 1–2! Barou levels Japan vs England 3–3 before Ch. 371 "King\'s Shot".',
 };
 
 export const INITIAL_PUBLIC_TIER_LISTS: UserTierList[] = [

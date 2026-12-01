@@ -19,7 +19,7 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
   });
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [editDate, setEditDate] = useState<string>('');
-  const [editChapter, setEditChapter] = useState<number>(370);
+  const [editChapter, setEditChapter] = useState<number>(371);
   const [editArc, setEditArc] = useState<string>('');
   const [saveError, setSaveError] = useState<string>('');
 
@@ -87,7 +87,7 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
     }
   };
 
-  const nextChapter = config?.chapter_number || 370;
+  const nextChapter = config?.chapter_number || 371;
   const currentChapter = config?.current_chapter || Math.max(1, nextChapter - 1);
 
   return (
@@ -120,11 +120,11 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
             </button>
           </h3>
           <p className="text-xs text-slate-400 max-w-xl">
-            {config?.arc_name || 'U-20 World Cup: Blue Lock Japan World Stage'} — {config?.announcement || 'Chapter 369 is live now!'}
+            {config?.arc_name || 'U-20 World Cup: Japan vs England (Ch. 370 Live)'} — {config?.announcement || 'Chapter 370 "Tyrant\'s Scripture" (Part 1) is out now!'}
           </p>
 
           {onReadChapter && (
-            <div className="pt-1.5">
+            <div className="pt-1.5 flex flex-wrap items-center gap-2">
               <button
                 onClick={() => onReadChapter(currentChapter)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-slate-950 border border-cyan-500/40 text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer"
@@ -132,6 +132,14 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
                 <BookOpen className="w-3.5 h-3.5" />
                 Read Chapter {currentChapter} Online
               </button>
+              {currentChapter > 369 && (
+                <button
+                  onClick={() => onReadChapter(369)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 border border-slate-700 text-xs font-mono font-semibold transition-all cursor-pointer"
+                >
+                  Ch. 369: Concord
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -1,5 +1,6 @@
-import { Player, UserNote, UserLineup, UserTierList, SiteConfig, UserLike, MangaProgress } from '../types.ts';
+import { Player, UserNote, UserLineup, UserTierList, SiteConfig, UserLike, MangaProgress, MangaChapterPagesResponse } from '../types.ts';
 import { PLAYERS_SEED, INITIAL_SITE_CONFIG, INITIAL_PUBLIC_TIER_LISTS, INITIAL_USER_LINEUPS } from '../data/seedData.ts';
+import { LATEST_MANGA_CHAPTER } from '../data/mangaChapters.ts';
 
 const API_BASE = '/api';
 
@@ -289,8 +290,8 @@ export const api = {
       localCached || {
         user_id: uid,
         read_chapters: [],
-        bookmarked_chapters: [369],
-        last_read_chapter: 369,
+        bookmarked_chapters: [LATEST_MANGA_CHAPTER],
+        last_read_chapter: LATEST_MANGA_CHAPTER,
         last_read_page: 0,
         reader_mode: 'page',
         has_saved_session: false,
@@ -326,5 +327,18 @@ export const api = {
       return result.data;
     }
     return optimistic;
+  },
+
+  async getMangaChapterPages(
+    chapterNumber: number,
+    releaseId?: string
+  ): Promise<MangaChapterPagesResponse> {
+    const params = releaseId ? `?releaseId=${encodeURIComponent(releaseId)}` : '';
+    const res = await fetch(`${API_BASE}/manga/chapter/${chapterNumber}/pages${params}`);
+    const result = await res.json();
+    if (!result.success || !result.data) {
+      throw new Error(result.message || 'Failed to load manga pages');
+    }
+    return result.data as MangaChapterPagesResponse;
   },
 };
