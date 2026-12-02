@@ -112,6 +112,21 @@ export interface SiteConfig {
   announcement?: string;
 }
 
+export type MangaSeriesId =
+  | 'main'
+  | 'episode-nagi'
+  | 'light-novels'
+  | 'full-color'
+  | 'exhibitions'
+  | 'mcdonalds-collab';
+
+export interface MangaSeriesProgress {
+  read_chapters: string[];
+  bookmarked_chapters: string[];
+  last_read_chapter: string;
+  last_read_page: number;
+}
+
 export interface MangaProgress {
   user_id: string;
   read_chapters: number[];
@@ -120,6 +135,8 @@ export interface MangaProgress {
   last_read_page?: number;
   reader_mode?: 'page' | 'scroll';
   has_saved_session?: boolean;
+  active_series?: MangaSeriesId;
+  series_progress?: Partial<Record<MangaSeriesId, MangaSeriesProgress>>;
   updated_at: string;
 }
 
@@ -147,6 +164,8 @@ export interface MangaScanPage {
 }
 
 export interface MangaChapterPagesResponse {
+  seriesId?: string;
+  chapterKey?: string;
   chapterNumber: number;
   hasRealPanels: boolean;
   selectedRelease: MangaChapterRelease | null;
@@ -155,3 +174,4 @@ export interface MangaChapterPagesResponse {
   pages: MangaScanPage[];
   localEnglishPreviewUrl?: string | null;
 }
+

@@ -295,6 +295,8 @@ export const api = {
         last_read_page: 0,
         reader_mode: 'page',
         has_saved_session: false,
+        active_series: 'main',
+        series_progress: {},
         updated_at: new Date().toISOString(),
       }
     );
@@ -329,16 +331,27 @@ export const api = {
     return optimistic;
   },
 
-  async getMangaChapterPages(
-    chapterNumber: number,
+  async getMangaSeriesChapterPages(
+    seriesId: string,
+    chKey: string,
     releaseId?: string
   ): Promise<MangaChapterPagesResponse> {
     const params = releaseId ? `?releaseId=${encodeURIComponent(releaseId)}` : '';
-    const res = await fetch(`${API_BASE}/manga/chapter/${chapterNumber}/pages${params}`);
+    const res = await fetch(
+      `${API_BASE}/manga/series/${encodeURIComponent(seriesId)}/chapter/${encodeURIComponent(chKey)}/pages${params}`
+    );
     const result = await res.json();
     if (!result.success || !result.data) {
       throw new Error(result.message || 'Failed to load manga pages');
     }
     return result.data as MangaChapterPagesResponse;
   },
+
+  async getMangaChapterPages(
+    chapterNumber: number,
+    releaseId?: string
+  ): Promise<MangaChapterPagesResponse> {
+    return this.getMangaSeriesChapterPages('main', String(chapterNumber), releaseId);
+  },
 };
+

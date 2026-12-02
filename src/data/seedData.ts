@@ -1039,7 +1039,7 @@ export const INITIAL_SITE_CONFIG: SiteConfig = {
   current_chapter: 370,
   chapter_number: 371,
   arc_name: 'U-20 World Cup: Japan vs England (Ch. 370 Live)',
-  announcement: 'Chapter 370 "Tyrant\'s Scripture" (Part 1) is out now — Part 2 drops Dec 1–2! Barou levels Japan vs England 3–3 before Ch. 371 "King\'s Shot".',
+  announcement: 'Chapter 370 "Tyrant\'s Scripture" (Parts 1 & 2) is out now in English! Barou levels Japan vs England 3–3 before Ch. 371 "King\'s Shot".',
 };
 
 export const INITIAL_PUBLIC_TIER_LISTS: UserTierList[] = [

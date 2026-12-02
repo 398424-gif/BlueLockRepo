@@ -15,7 +15,7 @@ import { EgoDuelView } from './views/EgoDuelView.tsx';
 import { SquadBuilderView } from './views/SquadBuilderView.tsx';
 import { PublicTierListView } from './views/PublicTierListView.tsx';
 import { MangaHubView } from './views/MangaHubView.tsx';
-import { Player, UserTierList, SiteConfig } from './types.ts';
+import { Player, UserTierList, SiteConfig, MangaSeriesId } from './types.ts';
 import { api } from './services/api.ts';
 import { PLAYERS_SEED, INITIAL_SITE_CONFIG, INITIAL_PUBLIC_TIER_LISTS } from './data/seedData.ts';
 import { Shield, Sparkles, Heart } from 'lucide-react';
@@ -43,6 +43,7 @@ function AppContent() {
   const [activeTierListId, setActiveTierListId] = useState<string | null>(null);
   const [builderTab, setBuilderTab] = useState<'lineup' | 'tierlist' | 'saved'>('lineup');
   const [mangaChapter, setMangaChapter] = useState<number | undefined>(undefined);
+  const [mangaSeries, setMangaSeries] = useState<MangaSeriesId | undefined>(undefined);
 
   // Global Data State
   const [players, setPlayers] = useState<Player[]>(PLAYERS_SEED);
@@ -106,12 +107,16 @@ function AppContent() {
     } else if (viewParam) {
       const tabParam = params.get('tab');
       const chParam = params.get('ch');
+      const seriesParam = params.get('series') as MangaSeriesId | null;
       if (viewParam === 'builder' && (tabParam === 'lineup' || tabParam === 'tierlist' || tabParam === 'saved')) {
         setBuilderTab(tabParam);
       }
-      if (viewParam === 'manga' && chParam) {
-        const parsedCh = parseInt(chParam, 10);
-        if (!Number.isNaN(parsedCh)) setMangaChapter(parsedCh);
+      if (viewParam === 'manga') {
+        if (seriesParam) setMangaSeries(seriesParam);
+        if (chParam) {
+          const parsedCh = parseInt(chParam, 10);
+          if (!Number.isNaN(parsedCh)) setMangaChapter(parsedCh);
+        }
       }
       setCurrentView(viewParam);
     }
@@ -143,6 +148,13 @@ function AppContent() {
       else url.searchParams.delete('tab');
     } else if (view === 'manga') {
       url.searchParams.set('view', 'manga');
+      if (params?.series) {
+        setMangaSeries(params.series as MangaSeriesId);
+        url.searchParams.set('series', params.series);
+      } else {
+        setMangaSeries(undefined);
+        url.searchParams.delete('series');
+      }
       if (params?.ch) {
         const parsedCh = parseInt(params.ch, 10);
         setMangaChapter(!Number.isNaN(parsedCh) ? parsedCh : undefined);
@@ -285,6 +297,7 @@ function AppContent() {
                   <MangaHubView
                     players={players}
                     initialChapter={mangaChapter}
+                    initialSeries={mangaSeries}
                     onSelectPlayer={handleSelectPlayer}
                   />
                 )}

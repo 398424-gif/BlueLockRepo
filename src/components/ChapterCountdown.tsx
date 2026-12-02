@@ -120,7 +120,7 @@ export const ChapterCountdown: React.FC<ChapterCountdownProps> = ({ initialConfi
             </button>
           </h3>
           <p className="text-xs text-slate-400 max-w-xl">
-            {config?.arc_name || 'U-20 World Cup: Japan vs England (Ch. 370 Live)'} — {config?.announcement || 'Chapter 370 "Tyrant\'s Scripture" (Part 1) is out now!'}
+            {config?.arc_name || 'U-20 World Cup: Japan vs England (Ch. 370 Live)'} — {config?.announcement || 'Chapter 370 "Tyrant\'s Scripture" (Parts 1 & 2) is out now in English!'}
           </p>
 
           {onReadChapter && (

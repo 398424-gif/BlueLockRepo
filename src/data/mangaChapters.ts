@@ -1,3 +1,14 @@
+import { MangaSeriesId } from '../types.ts';
+import {
+  MANGA_SERIES_CATALOG,
+  MangaSeriesMeta,
+  EPISODE_NAGI_CHAPTERS,
+  LIGHT_NOVEL_CHAPTERS,
+  EXHIBITION_CHAPTERS,
+  FULL_COLOR_CHAPTERS,
+  MCDONALDS_COLLAB_CHAPTERS,
+} from './mangaSpinoffs.ts';
+
 export interface MangaStoryboardPage {
   pageNumber: number;
   title: string;
@@ -9,8 +20,18 @@ export interface MangaStoryboardPage {
   visualTone: 'cyan' | 'crimson' | 'gold' | 'emerald' | 'purple';
 }
 
+export interface MangaNovelSection {
+  heading: string;
+  paragraphs: string[];
+  quote?: string;
+}
+
 export interface MangaChapterEntry {
   number: number;
+  chapterKey?: string;
+  seriesId?: MangaSeriesId;
+  scanSeriesSlug?: string;
+  displayNumber?: string;
   title: string;
   arcId: MangaArcId;
   arcName: string;
@@ -20,6 +41,8 @@ export interface MangaChapterEntry {
   summary: string;
   keyMoment: string;
   isMilestone?: boolean;
+  externalReaderUrl?: string;
+  novelSections?: MangaNovelSection[];
   pages: MangaStoryboardPage[];
 }
 
@@ -177,7 +200,7 @@ const REAL_U20_WC_TITLES: Record<number, string> = {
 const CURATED_CHAPTERS: Record<number, Partial<MangaChapterEntry>> = {
   370: {
     title: "Tyrant's Scripture",
-    releaseTag: 'LATEST RELEASE • NOV 2026',
+    releaseTag: 'LATEST RELEASE • DEC 2026',
     isMilestone: true,
     featuredPlayerIds: ['shoei-barou', 'isagi-yoichi', 'rin-itoshi', 'jinpachi-ego'],
     summary:
@@ -236,7 +259,7 @@ const CURATED_CHAPTERS: Record<number, Partial<MangaChapterEntry>> = {
         speakerName: 'Shoei Barou',
         dialogue: 'The match is dead even at 3–3... Now watch who claims the winning goal!',
         narration:
-          'Part 1 of Chapter 370 ("Tyrant’s Scripture") ends with Japan and England locked at 3–3 — Part 2 drops Dec 1–2 before Chapter 371 ("King’s Shot")!',
+          'Both parts of Chapter 370 ("Tyrant’s Scripture") wrap up with Japan and England locked at 3–3 — next up is Chapter 371 ("King’s Shot")!',
         visualTone: 'gold',
       },
     ],
@@ -567,6 +590,10 @@ export function buildAllChapters(): MangaChapterEntry[] {
 
     list.push({
       number: num,
+      chapterKey: String(num),
+      seriesId: 'main',
+      scanSeriesSlug: 'main',
+      displayNumber: `CH. ${num}`,
       title: curated?.title || realTitle || `${arc.label} — Part ${num - arc.range[0] + 1}`,
       arcId: arc.id,
       arcName: u20Ctx ? `${arc.label} • ${u20Ctx.label}` : arc.label,
@@ -587,3 +614,32 @@ export function buildAllChapters(): MangaChapterEntry[] {
 }
 
 export const ALL_MANGA_CHAPTERS: MangaChapterEntry[] = buildAllChapters();
+
+export {
+  MANGA_SERIES_CATALOG,
+  EPISODE_NAGI_CHAPTERS,
+  LIGHT_NOVEL_CHAPTERS,
+  EXHIBITION_CHAPTERS,
+  FULL_COLOR_CHAPTERS,
+  MCDONALDS_COLLAB_CHAPTERS,
+};
+export type { MangaSeriesMeta };
+
+export function getChaptersForSeries(seriesId: MangaSeriesId): MangaChapterEntry[] {
+  switch (seriesId) {
+    case 'episode-nagi':
+      return EPISODE_NAGI_CHAPTERS;
+    case 'light-novels':
+      return LIGHT_NOVEL_CHAPTERS;
+    case 'exhibitions':
+      return EXHIBITION_CHAPTERS;
+    case 'full-color':
+      return FULL_COLOR_CHAPTERS;
+    case 'mcdonalds-collab':
+      return MCDONALDS_COLLAB_CHAPTERS;
+    case 'main':
+    default:
+      return ALL_MANGA_CHAPTERS;
+  }
+}
+

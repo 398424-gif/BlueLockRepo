@@ -32,7 +32,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
     { id: 'strikers', label: 'Scout Hub', icon: Compass },
     { id: 'compare', label: 'Ego Duel', icon: Swords },
     { id: 'builder', label: 'Squad & Tiers', icon: Users },
-    { id: 'manga', label: 'Manga Chapters', icon: BookOpen },
+    { id: 'manga', label: 'Manga', icon: BookOpen },
   ];
 
   const handleNav = (viewId: string) => {
@@ -47,21 +47,21 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
           {/* Brand Logo */}
           <div
             onClick={() => handleNav('home')}
-            className="flex items-center gap-2.5 cursor-pointer group"
+            className="flex items-center gap-2.5 cursor-pointer group shrink-0"
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center text-slate-950 font-black font-heading shadow-md glow-cyan-sm group-hover:scale-105 transition-transform">
               BL
             </div>
             <div>
               <div className="flex items-center gap-1.5 leading-none">
-                <span className="font-heading font-black text-lg tracking-wider text-slate-100 group-hover:text-cyan-400 transition-colors">
+                <span className="font-heading font-black text-lg tracking-wider text-slate-100 group-hover:text-cyan-400 transition-colors whitespace-nowrap">
                   BLUE LOCK
                 </span>
                 <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
                   NEL
                 </span>
               </div>
-              <span className="text-[10px] font-mono uppercase text-slate-400 tracking-widest block leading-tight">
+              <span className="text-[10px] font-mono uppercase text-slate-400 tracking-widest block leading-tight whitespace-nowrap">
                 Egoist Scout Hub
               </span>
             </div>
@@ -76,13 +76,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
                 <button
                   key={item.id}
                   onClick={() => handleNav(item.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-heading font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+                  className={`px-3.5 py-2 rounded-xl text-xs font-heading font-bold uppercase tracking-wider transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     isActive
                       ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 glow-cyan-sm'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-cyan-400' : 'text-slate-500'}`} />
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cyan-400' : 'text-slate-500'}`} />
                   {item.label}
                 </button>
               );
