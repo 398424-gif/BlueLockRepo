@@ -216,11 +216,41 @@ function initDB(): DBState {
       const now = Date.now();
       const validSessions = (parsed.sessions || []).filter((s) => s.expiresAt > now);
 
+      const seededLineupsMap = new Map(INITIAL_USER_LINEUPS.map((l) => [l.id, l]));
+      const existingLineups = parsed.lineups || INITIAL_USER_LINEUPS;
+      const mergedLineups: UserLineup[] = existingLineups.map((l) => {
+        const seeded = seededLineupsMap.get(l.id);
+        return seeded ? { ...l, ...seeded } : l;
+      });
+      for (const seeded of INITIAL_USER_LINEUPS) {
+        if (!mergedLineups.some((l) => l.id === seeded.id)) {
+          mergedLineups.push(seeded);
+        }
+      }
+
+      const seededTierListMap = new Map(INITIAL_PUBLIC_TIER_LISTS.map((t) => [t.id, t]));
+      const existingTierLists = parsed.tierLists || INITIAL_PUBLIC_TIER_LISTS;
+      const mergedTierLists: UserTierList[] = existingTierLists.map((t) => {
+        const seeded = seededTierListMap.get(t.id);
+        return seeded
+          ? {
+              ...seeded,
+              view_count: Math.max(seeded.view_count, t.view_count || 0),
+              like_count: Math.max(seeded.like_count, t.like_count || 0),
+            }
+          : t;
+      });
+      for (const seeded of INITIAL_PUBLIC_TIER_LISTS) {
+        if (!mergedTierLists.some((t) => t.id === seeded.id)) {
+          mergedTierLists.push(seeded);
+        }
+      }
+
       const hydratedState: DBState = {
         players: mergedPlayers.length ? mergedPlayers : PLAYERS_SEED,
         notes: parsed.notes || [],
-        lineups: parsed.lineups || INITIAL_USER_LINEUPS,
-        tierLists: parsed.tierLists || INITIAL_PUBLIC_TIER_LISTS,
+        lineups: mergedLineups,
+        tierLists: mergedTierLists,
         config: shouldUpgradeConfig ? INITIAL_SITE_CONFIG : storedConfig,
         users: migratedUsers,
         sessions: validSessions,

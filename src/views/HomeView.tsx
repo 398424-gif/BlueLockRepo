@@ -352,7 +352,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="text-sm font-black font-heading text-slate-100 leading-tight">
                     {item.metric(item.player)}
                   </div>
-                  <div className="text-[11px] text-slate-400 group-hover:text-cyan-300 truncate">
+                  <div className="text-[11px] text-slate-400 group-hover:text-cyan-300 line-clamp-2 leading-tight">
                     {item.player.name}
                   </div>
                 </div>

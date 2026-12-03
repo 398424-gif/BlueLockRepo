@@ -2,6 +2,7 @@ import React from 'react';
 import { Player } from '../types.ts';
 import { useSpoilers } from '../context/SpoilerContext.tsx';
 import { CharacterPanel } from './CharacterPanel.tsx';
+import { splitPlayerVariant } from '../utils/rating.ts';
 import { Eye, Swords, Heart, Zap, Sparkles, ChevronRight, ShieldAlert } from 'lucide-react';
 
 interface PlayerCardProps {
@@ -23,6 +24,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
 
   const isSpoilerPlayer = !spoilersEnabled && player.is_spoiler;
   const displayName = isSpoilerPlayer ? '??? [CLASSIFIED]' : player.name;
+  const { baseName, variant } = splitPlayerVariant(displayName);
   const displayJapanese = isSpoilerPlayer ? '非公開' : player.japanese_name;
   const displayWeapon = isSpoilerPlayer ? 'Restricted Weapon Data' : player.primary_weapon;
 
@@ -74,18 +76,18 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
     <div className="group relative flex flex-col justify-between rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-cyan-500/60 p-4 transition-all duration-300 hover:shadow-xl hover:shadow-cyan-950/40 hover:-translate-y-1">
       {/* Top Bar: Team, Position, Eye, Rank */}
       <div>
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold font-mono text-slate-300 border border-slate-700">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+            <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold font-mono text-slate-300 border border-slate-700 shrink-0">
               {player.position}
             </span>
-            <span className="text-xs font-mono font-medium text-slate-400 truncate max-w-[110px]">
+            <span className="text-[11px] font-mono font-medium text-slate-400 truncate max-w-[140px]">
               {player.team}
             </span>
             {getEyeBadge(player.primary_eye_type)}
           </div>
 
-          <div className={`px-2.5 py-0.5 rounded text-xs font-black font-heading tracking-wider border shadow-sm ${getTierColor(player.rank_tier)}`}>
+          <div className={`px-2.5 py-0.5 rounded text-xs font-black font-heading tracking-wider border shadow-sm shrink-0 ${getTierColor(player.rank_tier)}`}>
             {player.rank_tier}
           </div>
         </div>
@@ -107,7 +109,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-1.5">
+            <div className="flex items-baseline gap-1.5 flex-wrap">
               <span
                 className={`text-3xl font-black font-heading transition-colors ${
                   player.overall_rating > 99
@@ -123,11 +125,16 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
                   PRO EX
                 </span>
               )}
+              {variant && (
+                <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/40 text-[9px] font-mono font-bold text-cyan-300 uppercase">
+                  {variant}
+                </span>
+              )}
             </div>
-            <h4 className="text-base font-bold font-heading text-slate-100 truncate group-hover:text-cyan-300 transition-colors">
-              {displayName}
+            <h4 className="text-[15px] font-bold font-heading text-slate-100 leading-snug line-clamp-2 group-hover:text-cyan-300 transition-colors">
+              {baseName}
             </h4>
-            <p className="text-[11px] text-slate-400 font-mono truncate">
+            <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
               {displayJapanese}
             </p>
           </div>

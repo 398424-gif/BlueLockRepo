@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { UserTierList, Player } from '../types.ts';
 import { CharacterPanel } from '../components/CharacterPanel.tsx';
 import { hydrateTierRows, getContrastTextColor } from '../components/TierListMaker.tsx';
+import { formatCompactPlayerName } from '../utils/rating.ts';
 import { api } from '../services/api.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { ArrowLeft, Eye, Heart, Share2, Layers, Check } from 'lucide-react';
@@ -189,9 +190,9 @@ export const PublicTierListView: React.FC<PublicTierListViewProps> = ({
                     title={`Scout ${p.name} (${p.overall_rating} OVR)`}
                   >
                     <CharacterPanel player={p} size="sm" showBadge={false} />
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-1 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                      <span className="text-[10px] font-semibold text-white block truncate leading-tight text-center">
-                        {p.name.split(' ')[0]}
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-1 pt-2 pb-0.5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                      <span className="text-[9.5px] font-semibold text-white block leading-[1.08] text-center break-words">
+                        {formatCompactPlayerName(p)}
                       </span>
                     </div>
                   </button>
