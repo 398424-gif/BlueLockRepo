@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Player } from '../types.ts';
 import { EgoRadarChart } from '../components/EgoRadarChart.tsx';
 import { CharacterPanel } from '../components/CharacterPanel.tsx';
+import { formatCompactPlayerName } from '../utils/rating.ts';
 import {
   Swords,
   Shuffle,
@@ -229,7 +230,7 @@ export const EgoDuelView: React.FC<EgoDuelViewProps> = ({
                   {player1.rank_tier}
                 </span>
               </div>
-              <h3 className="text-lg font-bold font-heading text-slate-100 truncate">
+              <h3 className="text-lg font-bold font-heading text-slate-100 leading-tight line-clamp-2">
                 {player1.name}
               </h3>
               <p className="text-xs text-slate-400 font-mono truncate">
@@ -273,7 +274,7 @@ export const EgoDuelView: React.FC<EgoDuelViewProps> = ({
                   {player2.rank_tier}
                 </span>
               </div>
-              <h3 className="text-lg font-bold font-heading text-slate-100 truncate">
+              <h3 className="text-lg font-bold font-heading text-slate-100 leading-tight line-clamp-2">
                 {player2.name}
               </h3>
               <p className="text-xs text-slate-400 font-mono truncate">
@@ -353,7 +354,11 @@ export const EgoDuelView: React.FC<EgoDuelViewProps> = ({
                       <span className={`text-[10px] font-bold ${
                         diff > 0 ? 'text-cyan-400' : diff < 0 ? 'text-rose-400' : 'text-slate-500'
                       }`}>
-                        {diff > 0 ? `+${diff} (${player1.name.split(' ')[0]})` : diff < 0 ? `+${Math.abs(diff)} (${player2.name.split(' ')[0]})` : 'EQUAL'}
+                        {diff > 0
+                          ? `+${diff} (${formatCompactPlayerName(player1)})`
+                          : diff < 0
+                          ? `+${Math.abs(diff)} (${formatCompactPlayerName(player2)})`
+                          : 'EQUAL'}
                       </span>
                     </div>
 

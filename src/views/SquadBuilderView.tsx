@@ -12,6 +12,7 @@ import {
 } from '../components/TierListMaker.tsx';
 import { api } from '../services/api.ts';
 import { FORMATIONS, FormationKey, calculateSquadChemistry } from '../utils/squadEngine.ts';
+import { formatCompactPlayerName, calculateCanonPowerScore } from '../utils/rating.ts';
 import {
   Users,
   Layers,
@@ -165,10 +166,21 @@ export const SquadBuilderView: React.FC<SquadBuilderViewProps> = ({
     setSquadSlots(newSlots);
   };
 
-  // Auto-fill squad with best overall players
+  // Auto-fill squad with best canonical players (excluding non-playing coach & duplicate personas)
   const handleAutoFill = () => {
-    const sorted = [...players].sort((a, b) => b.overall_rating - a.overall_rating);
-    const newSlots = sorted.slice(0, 11);
+    const uniquePool: Player[] = [];
+    const seenPersona = new Set<string>();
+    const sorted = [...players]
+      .filter((p) => p.id !== 'jinpachi-ego')
+      .sort((a, b) => calculateCanonPowerScore(b) - calculateCanonPowerScore(a));
+    for (const p of sorted) {
+      const persona = p.id.startsWith('isagi-') ? 'isagi' : p.id.includes('nagi') ? 'nagi' : p.id;
+      if (!seenPersona.has(persona)) {
+        seenPersona.add(persona);
+        uniquePool.push(p);
+      }
+    }
+    const newSlots = uniquePool.slice(0, 11);
     setSquadSlots(newSlots);
     showToast('Auto-filled starting XI with top ranked egoists!');
   };
@@ -525,12 +537,12 @@ export const SquadBuilderView: React.FC<SquadBuilderViewProps> = ({
                           </button>
 
                           {/* Rating and Name Badge */}
-                          <div className="mt-1 px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-700 text-center shadow">
+                          <div className="mt-1 px-1.5 py-0.5 rounded bg-slate-950/95 border border-slate-700 text-center shadow">
                             <span className="text-[10px] font-black font-heading text-cyan-400 block leading-tight">
                               {assigned.overall_rating}
                             </span>
-                            <span className="text-[9px] font-mono text-slate-200 block truncate max-w-[60px] sm:max-w-[70px] leading-tight">
-                              {assigned.name.split(' ')[0]}
+                            <span className="text-[9px] font-mono text-slate-100 block whitespace-nowrap leading-tight">
+                              {formatCompactPlayerName(assigned)}
                             </span>
                           </div>
                         </div>
@@ -689,7 +701,7 @@ export const SquadBuilderView: React.FC<SquadBuilderViewProps> = ({
                           <CharacterPanel player={player} size="sm" showBadge={false} />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-200 group-hover:text-cyan-300 truncate">
+                          <div className="text-xs font-bold text-slate-200 group-hover:text-cyan-300 leading-tight line-clamp-2">
                             {player.name}
                           </div>
                           <div className="text-[10px] text-slate-500 font-mono truncate">

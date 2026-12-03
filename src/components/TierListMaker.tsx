@@ -4,6 +4,11 @@ import confetti from 'canvas-confetti';
 import { Player, TierMetaItem } from '../types.ts';
 import { CharacterPanel } from './CharacterPanel.tsx';
 import {
+  calculateCanonPowerScore,
+  formatCompactPlayerName,
+  getCanonTierBucketIndex,
+} from '../utils/rating.ts';
+import {
   Settings,
   ChevronUp,
   ChevronDown,
@@ -30,14 +35,14 @@ export interface TierRowState {
 }
 
 export const TIERMAKER_SWATCHES = [
-  '#FF7F7F', // Classic S - Coral Red
-  '#FFBF7F', // Classic A - Peach Orange
-  '#FFDF7F', // Classic B - Amber Gold
-  '#FFFF7F', // Classic C - Yellow
-  '#BFFF7F', // Classic D - Lime
+  '#FF7F7F', // Classic S+ - Coral Red
+  '#FFBF7F', // Classic S - Peach Orange
+  '#FFDF7F', // Classic A - Amber Gold
+  '#FFFF7F', // Classic B - Yellow
+  '#BFFF7F', // Classic C - Lime
+  '#7FBFFF', // Classic D - Sky Blue
   '#7FFF7F', // Mint
   '#7FFFFF', // Aqua
-  '#7FBFFF', // Sky Blue
   '#7F7FFF', // Periwinkle
   '#BF7FFF', // Violet
   '#FF7FFF', // Magenta
@@ -48,11 +53,12 @@ export const TIERMAKER_SWATCHES = [
 ];
 
 export const DEFAULT_TIER_ROWS: TierRowState[] = [
-  { id: 'tier-s', label: 'S', color: '#FF7F7F', playerIds: [] },
-  { id: 'tier-a', label: 'A', color: '#FFBF7F', playerIds: [] },
-  { id: 'tier-b', label: 'B', color: '#FFDF7F', playerIds: [] },
-  { id: 'tier-c', label: 'C', color: '#FFFF7F', playerIds: [] },
-  { id: 'tier-d', label: 'D', color: '#BFFF7F', playerIds: [] },
+  { id: 'tier-s-plus', label: 'S+', color: '#FF7F7F', playerIds: [] },
+  { id: 'tier-s', label: 'S', color: '#FFBF7F', playerIds: [] },
+  { id: 'tier-a', label: 'A', color: '#FFDF7F', playerIds: [] },
+  { id: 'tier-b', label: 'B', color: '#FFFF7F', playerIds: [] },
+  { id: 'tier-c', label: 'C', color: '#BFFF7F', playerIds: [] },
+  { id: 'tier-d', label: 'D', color: '#7FBFFF', playerIds: [] },
 ];
 
 export function getLegacyColorForLabel(label: string, idx: number): string {
@@ -171,7 +177,8 @@ export const TierListMaker: React.FC<TierListMakerProps> = ({
           const masters = new Set([
             'noel-noa', 'marc-snuffy', 'chris-prince', 'lavinho', 'julian-loki',
             'leonardo-luna', 'adam-blake', 'dada-silva', 'pablo-cavasoz',
-            'charles-chevalier', 'bunny-iglesias', 'vivian-hugo', 'jinpachi-ego',
+            'sae-itoshi', 'don-lorenzo', 'michael-kaiser',
+            'bunny-iglesias', 'vivian-hugo', 'teddy-knight', 'charles-chevalier',
           ]);
           if (!masters.has(p.id)) return false;
         } else if (poolClubFilter === 'SELECTION') {
@@ -179,7 +186,7 @@ export const TierListMaker: React.FC<TierListMakerProps> = ({
             return false;
           }
         } else if (poolClubFilter === 'INTL') {
-          if (!['Nigeria U-20', 'France U-20', 'Germany U-20', 'Japan U-20', 'World Five'].includes(p.team)) {
+          if (!['Nigeria U-20', 'France U-20', 'England U-20', 'Germany U-20', 'Japan U-20', 'World Five'].includes(p.team)) {
             return false;
           }
         } else if (!p.team.toLowerCase().includes(poolClubFilter.toLowerCase())) {
@@ -345,19 +352,19 @@ export const TierListMaker: React.FC<TierListMakerProps> = ({
   };
 
   const handleAutoRank = () => {
-    const sorted = [...players].sort((a, b) => b.overall_rating - a.overall_rating);
+    const sorted = [...players].sort((a, b) => {
+      const scoreDiff = calculateCanonPowerScore(b) - calculateCanonPowerScore(a);
+      if (Math.abs(scoreDiff) > 0.001) return scoreDiff;
+      return b.overall_rating - a.overall_rating;
+    });
     const nextRows = rows.map((r) => ({ ...r, playerIds: [] as string[] }));
+    const rowLabels = nextRows.map((r) => r.label);
     sorted.forEach((p) => {
-      let idx = 0;
-      if (p.overall_rating >= 92) idx = 0;
-      else if (p.overall_rating >= 88) idx = Math.min(1, nextRows.length - 1);
-      else if (p.overall_rating >= 84) idx = Math.min(2, nextRows.length - 1);
-      else if (p.overall_rating >= 79) idx = Math.min(3, nextRows.length - 1);
-      else idx = Math.min(4, nextRows.length - 1);
+      const idx = getCanonTierBucketIndex(p, rowLabels);
       nextRows[idx].playerIds.push(p.id);
     });
     onRowsChange(nextRows);
-    onToast('Populated tiers by Blue Lock Overall Rating!');
+    onToast('Auto-Ranked all characters by Canon Manga Feats & Role Power!');
   };
 
   const handleSaveClick = async () => {
@@ -511,6 +518,18 @@ export const TierListMaker: React.FC<TierListMakerProps> = ({
           ctx.strokeStyle = 'rgba(255,255,255,0.14)';
           ctx.lineWidth = 1;
           ctx.strokeRect(x, y, tileSize, tileSize);
+
+          const pObj = playerMap.get(pid);
+          if (pObj) {
+            const shortName = formatCompactPlayerName(pObj);
+            ctx.fillStyle = 'rgba(7, 10, 18, 0.82)';
+            ctx.fillRect(x, y + tileSize - 16, tileSize, 16);
+            ctx.fillStyle = '#F8FAFC';
+            ctx.font = shortName.length > 10 ? 'bold 9px sans-serif' : 'bold 10px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(shortName, x + tileSize / 2, y + tileSize - 8, tileSize - 4);
+          }
         });
 
         currentY += height + 2;
@@ -774,10 +793,10 @@ export const TierListMaker: React.FC<TierListMakerProps> = ({
                     >
                       <CharacterPanel player={player} size="sm" showBadge={false} />
 
-                      {/* Subtle bottom name on hover only, keeping TierMaker clean tile appearance */}
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-1 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                        <span className="text-[10px] font-semibold text-white block truncate leading-tight text-center">
-                          {player.name.split(' ')[0]}
+                      {/* Clean bottom name caption on hover (never clipped awkwardly) */}
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-1 pt-2 pb-0.5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                        <span className="text-[9.5px] font-semibold text-white block leading-[1.08] text-center break-words">
+                          {formatCompactPlayerName(player)}
                         </span>
                       </div>
 
@@ -799,8 +818,8 @@ export const TierListMaker: React.FC<TierListMakerProps> = ({
 
                 {row.playerIds.length === 0 && (
                   <span className="px-3 text-xs font-mono text-slate-600 select-none">
-                    {selectedPlayerId
-                      ? `Click to place ${selectedPlayer?.name.split(' ')[0]} here`
+                    {selectedPlayerId && selectedPlayer
+                      ? `Click to place ${formatCompactPlayerName(selectedPlayer)} here`
                       : 'Drag players here'}
                   </span>
                 )}
@@ -956,9 +975,9 @@ export const TierListMaker: React.FC<TierListMakerProps> = ({
                     }`}
                   >
                     <CharacterPanel player={player} size="sm" showBadge={false} />
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-1 py-0.5 pointer-events-none">
-                      <span className="text-[10px] font-semibold text-white block truncate text-center leading-tight">
-                        {player.name.split(' ')[0]}
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-1 pt-2 pb-0.5 pointer-events-none">
+                      <span className="text-[9.5px] font-semibold text-white block text-center leading-[1.08] break-words">
+                        {formatCompactPlayerName(player)}
                       </span>
                     </div>
                   </div>
