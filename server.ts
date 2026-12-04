@@ -1166,6 +1166,15 @@ async function fetchMgekoEnglishBackup(chapterNum: number): Promise<string[]> {
   return allImgs;
 }
 
+const LIGHT_NOVEL_MANGAPILL_MAP: Record<string, string[]> = {
+  '1': ['3', '4'],   // Yoichi Isagi: The Creature Known as a "Striker"
+  '2': ['5', '6'],   // Seishiro Nagi: Until We Met
+  '3': ['1', '2'],   // Meguru Bachira: Meguru's Summer Vacation
+  '4': ['7', '8'],   // Hyoma Chigiri: Black Cat
+  '5': ['11', '12'], // Reo Mikage: Treasure
+  '6': ['9', '10'],  // Rin Itoshi: BROTHER
+};
+
 async function resolveEnglishChapterParts(
   cfg: SeriesSourceConfig,
   chKey: string
@@ -1176,24 +1185,44 @@ async function resolveEnglishChapterParts(
     return { parts: [] };
   }
 
+  // Fan-Colored Ch. 1 uses MangaDex ('md-1') so Official Vol. 1 ('1') stays separated
+  if (cfg.id === 'full-color' && chKey === 'md-1') {
+    return { parts: [] };
+  }
+
   const indexMap = await fetchMangapillIndexForSeries(cfg);
-  const indexedParts = indexMap.get(chKey);
-  const numVal = parseFloat(chKey);
 
-  const fallbackPartCode = chKey.includes('.')
-    ? String(10000000 + Math.round(numVal * 1000))
-    : String(10000000 + (parseInt(chKey, 10) || 0) * 1000);
+  let targetParts: MangapillPartEntry[] = [];
+  if (cfg.id === 'light-novels') {
+    const mappedKeys = LIGHT_NOVEL_MANGAPILL_MAP[chKey];
+    if (!mappedKeys) {
+      return { parts: [] };
+    }
+    targetParts = mappedKeys
+      .map((mpKey) => indexMap.get(mpKey)?.[0])
+      .filter((entry): entry is MangapillPartEntry => Boolean(entry));
+    if (targetParts.length === 0) {
+      return { parts: [] };
+    }
+  } else {
+    const indexedParts = indexMap.get(chKey);
+    const numVal = parseFloat(chKey);
 
-  const targetParts: MangapillPartEntry[] =
-    indexedParts && indexedParts.length > 0
-      ? indexedParts
-      : [
-          {
-            partLabel: chKey,
-            sortKey: Number.isNaN(numVal) ? 0 : numVal,
-            urlPath: `/chapters/${cfg.mangapillId}-${fallbackPartCode}/${cfg.mangapillSlug}-chapter-${chKey}`,
-          },
-        ];
+    const fallbackPartCode = chKey.includes('.')
+      ? String(10000000 + Math.round(numVal * 1000))
+      : String(10000000 + (parseInt(chKey, 10) || 0) * 1000);
+
+    targetParts =
+      indexedParts && indexedParts.length > 0
+        ? indexedParts
+        : [
+            {
+              partLabel: chKey,
+              sortKey: Number.isNaN(numVal) ? 0 : numVal,
+              urlPath: `/chapters/${cfg.mangapillId}-${fallbackPartCode}/${cfg.mangapillSlug}-chapter-${chKey}`,
+            },
+          ];
+  }
 
   const partResults = await Promise.allSettled(
     targetParts.map(async (part) => ({
@@ -1231,6 +1260,11 @@ async function fetchMangaDexFeedForChapter(
     return { expiresAt: Date.now() + 60000, releases: [], officialExternalUrl: cfg.officialUrl };
   }
 
+  // Official Full Color Vol. 1 ('1') & Vol. 2 ('2') are dedicated to Mangapill 10378
+  if (cfg.id === 'full-color' && (chKey === '1' || chKey === '2')) {
+    return { expiresAt: Date.now() + 60000, releases: [], officialExternalUrl: cfg.officialUrl };
+  }
+
   const cacheKey = `${cfg.id}:${chKey}`;
   const now = Date.now();
   const cached = mangadexFeedCache.get(cacheKey);
@@ -1238,14 +1272,16 @@ async function fetchMangaDexFeedForChapter(
     return cached;
   }
 
+  const mdChapterKey = cfg.id === 'full-color' && chKey === 'md-1' ? '1' : chKey;
+
   const params = new URLSearchParams();
   params.append('manga', cfg.mangadexId);
   // For one-shots like harajuku / omotesando (chapterKey "0"), fetch full feed without strict chapter filter
   if (cfg.id !== 'harajuku' && cfg.id !== 'omotesando') {
-    params.append('chapter[]', chKey);
-    if (!chKey.includes('.')) {
-      params.append('chapter[]', `${chKey}.1`);
-      params.append('chapter[]', `${chKey}.2`);
+    params.append('chapter[]', mdChapterKey);
+    if (!mdChapterKey.includes('.')) {
+      params.append('chapter[]', `${mdChapterKey}.1`);
+      params.append('chapter[]', `${mdChapterKey}.2`);
     }
   }
   params.append('limit', '40');
@@ -1419,11 +1455,7 @@ async function handleSeriesChapterPagesRequest(
 
   if (mdFeed?.releases.length) {
     for (const rel of mdFeed.releases) {
-      if (rel.language === 'en' && totalEnPages > 0) {
-        availableReleases.push(rel);
-      } else if (rel.language !== 'en') {
-        availableReleases.push(rel);
-      }
+      availableReleases.push(rel);
     }
   }
 
@@ -1484,8 +1516,8 @@ async function handleSeriesChapterPagesRequest(
 
         scanPages.push({
           pageNumber: scanPages.length + 1,
-          url: `/api/manga/image?url=${encodeURIComponent(rawSaverUrl)}`,
-          highResUrl: `/api/manga/image?url=${encodeURIComponent(rawFullUrl)}`,
+          url: `/api/manga/image?url=${encodeURIComponent(rawSaverUrl)}&alt=${encodeURIComponent(rawFullUrl)}`,
+          highResUrl: `/api/manga/image?url=${encodeURIComponent(rawFullUrl)}&alt=${encodeURIComponent(rawSaverUrl)}`,
           sourceLabel: `MangaDex (${selectedRelease.language.toUpperCase()})`,
         });
       }
@@ -1538,25 +1570,59 @@ app.get('/api/manga/chapter/:num/pages', async (req, res) => {
 
 app.get('/api/manga/image', async (req, res) => {
   const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+  const altUrl = typeof req.query.alt === 'string' ? req.query.alt : '';
   if (!rawUrl || !isAllowedMangaImageUrl(rawUrl)) {
     return res.status(400).json({ success: false, message: 'Invalid manga image URL' });
   }
 
-  try {
-    const parsed = new URL(rawUrl);
-    const headers: Record<string, string> = {
-      'User-Agent': BROWSER_UA,
-      Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-    };
-    const referer = getUpstreamRefererForHost(parsed.hostname);
-    if (referer) headers.Referer = referer;
+  const candidateUrls: string[] = [];
+  const pushWithMangaDexUploadFallback = (candidate: string) => {
+    if (!candidate || !isAllowedMangaImageUrl(candidate)) return;
+    if (!candidateUrls.includes(candidate)) candidateUrls.push(candidate);
+    try {
+      const p = new URL(candidate);
+      if (/^[a-z0-9-]+\.mangadex\.network$/i.test(p.hostname)) {
+        const direct = `https://uploads.mangadex.org${p.pathname}`;
+        if (!candidateUrls.includes(direct)) candidateUrls.push(direct);
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  };
 
-    const upstream = await fetch(rawUrl, {
-      headers,
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!upstream.ok) {
-      return res.status(upstream.status).send('Failed to fetch manga page image');
+  pushWithMangaDexUploadFallback(rawUrl);
+  if (altUrl && altUrl !== rawUrl) {
+    pushWithMangaDexUploadFallback(altUrl);
+  }
+
+  try {
+    let upstream: Response | null = null;
+    for (const candidate of candidateUrls) {
+      try {
+        const parsed = new URL(candidate);
+        const headers: Record<string, string> = {
+          'User-Agent': BROWSER_UA,
+          Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+        };
+        const referer = getUpstreamRefererForHost(parsed.hostname);
+        if (referer) headers.Referer = referer;
+
+        const attempt = await fetch(candidate, {
+          headers,
+          signal: AbortSignal.timeout(12000),
+        });
+        if (attempt.ok) {
+          upstream = attempt;
+          break;
+        }
+        upstream = attempt;
+      } catch {
+        // try next candidate
+      }
+    }
+
+    if (!upstream || !upstream.ok) {
+      return res.status(upstream?.status || 502).send('Failed to fetch manga page image');
     }
     const contentType = upstream.headers.get('content-type') || 'image/jpeg';
     const buf = Buffer.from(await upstream.arrayBuffer());

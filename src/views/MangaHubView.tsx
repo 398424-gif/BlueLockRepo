@@ -301,12 +301,17 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
     }
 
     const seriesSlugForBackend = activeChapter.scanSeriesSlug || activeSeries;
-    // McDonald's collab has rich panel storyboard & local scan upload without external Mangapill feed
-    if (activeSeries === 'mcdonalds-collab') {
+    // McDonald's collab (print-only booklet) & Light Novels Vol. 3-4 (prose-only) have no external scan feed
+    if (
+      activeSeries === 'mcdonalds-collab' ||
+      (activeSeries === 'light-novels' && !activeChapter.scanSeriesSlug)
+    ) {
       setScanData(null);
       setScanLoading(false);
       const hasLocal = (localUploadedPages[uploadStorageKey]?.length || 0) > 0;
-      setReaderTab(hasLocal ? 'scans' : 'storyboard');
+      setReaderTab(
+        hasLocal ? 'scans' : activeChapter.novelSections?.length ? 'novel' : 'storyboard'
+      );
       return;
     }
 
@@ -901,7 +906,7 @@ export const MangaHubView: React.FC<MangaHubViewProps> = ({
                       scanData?.selectedRelease?.language.toUpperCase() || 'EN'
                     }. Wide double-page spreads automatically expand into an extra-big widescreen canvas.`
                   : activeSeries === 'mcdonalds-collab'
-                  ? 'France-exclusive Pika Édition × McDonald’s mini-manga presented in English panel-by-panel adaptation. Attach local French/fan pages anytime.'
+                  ? 'France-exclusive Pika Édition × Episode Nagi × Ligue 1 McDonald’s mini-manga (print release; English panel adaptation below or attach local scans).'
                   : 'Inspect the Light Novel prose text, English storyboard panels, or attach local image scans.'}
               </p>
             </div>
